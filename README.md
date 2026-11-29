@@ -45,6 +45,8 @@ Keys live **only** on the server. The browser never talks to Supabase or the LLM
 
 ## Deploy on Render (single web service)
 
+Step-by-step: [`docs/DEPLOY.md`](docs/DEPLOY.md). Phone voice checks: [`docs/VOICE_QA.md`](docs/VOICE_QA.md).
+
 1. Push this repo to GitHub.
 2. Render → **New → Blueprint** → select the repo (uses `render.yaml`), or New → Web Service with
    build `npm run build`, start `npm start`, health check `/api/health`, Node 22.
