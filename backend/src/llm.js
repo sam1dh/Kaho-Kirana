@@ -16,20 +16,60 @@ const PRIMARY_MODEL = process.env.LLM_MODEL || DEFAULT_MODELS[PRIMARY];
 
 const MISTRAL_KEY = process.env.MISTRAL_API_KEY || '';
 const MISTRAL_MODEL = process.env.MISTRAL_MODEL || 'mistral-small-latest';
+const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || DEFAULT_MODELS.gemini;
 const TIMEOUT_MS = 8000; // per provider; a slow provider must not keep the shopkeeper waiting
 
-// Providers actually usable, in the order they are tried.
+// Circuit breaker: a key that is rejected (401/402/403) will not start working on the next
+// sentence, so stop paying a round trip for it. 429/5xx/timeouts keep the normal fallback.
+const BREAKER_MS = Number(process.env.LLM_BREAKER_MS || 10 * 60 * 1000);
+const BREAK_CODES = new Map([
+  [401, { log: 'unauthorized', short: 'auth' }],
+  [402, { log: 'no billing', short: 'billing' }],
+  [403, { log: 'forbidden', short: 'forbidden' }],
+]);
+const down = new Map(); // provider name -> { until, status }
+
+function disabledFor(name) {
+  const d = down.get(name);
+  if (!d) return null;
+  if (Date.now() >= d.until) {
+    down.delete(name); // cooldown over: give the provider another chance
+    return null;
+  }
+  return d;
+}
+
+function trip(name, status) {
+  down.set(name, { until: Date.now() + BREAKER_MS, status });
+  const span = BREAKER_MS >= 60000 ? `${Math.round(BREAKER_MS / 60000)}m` : `${BREAKER_MS}ms`;
+  console.log(`[llm] ${name} disabled ${span} (${status} ${BREAK_CODES.get(status).log})`);
+}
+
+// Test helper: forget every disabled provider.
+export function resetLLMBreaker() {
+  down.clear();
+}
+
+// Providers actually usable, in the order they are tried: primary → Gemini (if keyed) → Mistral.
 function providers() {
   const list = [];
   if (PRIMARY_KEY) list.push({ name: PRIMARY, model: PRIMARY_MODEL, key: PRIMARY_KEY });
+  if (GEMINI_KEY) list.push({ name: 'gemini', model: GEMINI_MODEL, key: GEMINI_KEY });
   if (MISTRAL_KEY) list.push({ name: 'mistral', model: MISTRAL_MODEL, key: MISTRAL_KEY });
   return list;
 }
 
 export const llmEnabled = () => providers().length > 0;
+// Provider NAMES and breaker state only — never keys.
 export const llmInfo = () => {
   const p = providers();
-  return p.length ? `${p.map((x) => `${x.name}:${x.model}`).join(' → ')} → rules` : 'rules';
+  if (!p.length) return 'rules';
+  const parts = p.map((x) => {
+    const off = disabledFor(x.name);
+    return off ? `${x.name} (unavailable: ${BREAK_CODES.get(off.status).short})` : `${x.name}:${x.model}`;
+  });
+  return `${parts.join(' → ')} → rules`;
 };
 
 const num = z.preprocess((v) => (v === null || v === undefined || v === '' ? 0 : Number(v)), z.number().catch(0));
@@ -173,6 +213,8 @@ export async function interpretWithLLM(transcript, snapshot, draft) {
   const chain = providers();
   const failures = [];
   for (const p of chain) {
+    // A provider that just rejected its key is skipped without a request until the cooldown ends.
+    if (disabledFor(p.name)) continue;
     try {
       const parsed = parseResult(await callProvider(system, transcript, p));
       console.log(`[llm] ${failures.length ? `${failures.join(' → ')} → ` : ''}${p.name} ok`);
@@ -180,6 +222,7 @@ export async function interpretWithLLM(transcript, snapshot, draft) {
     } catch (e) {
       failures.push(`${p.name} failed (${reason(e)})`);
       if (e.detail) console.warn(`[llm] ${p.name} error body: ${e.detail}`);
+      if (BREAK_CODES.has(e.status)) trip(p.name, e.status);
     }
   }
   if (failures.length) console.warn(`[llm] ${failures.join(' → ')} → rules`);

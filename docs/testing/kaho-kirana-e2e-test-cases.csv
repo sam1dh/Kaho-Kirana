@@ -1,6 +1,6 @@
 ﻿Test ID,Module,Feature,Scenario,Preconditions,Steps,Input (say or type),Expected Result,Priority,Test Type,Mode,Status,Actual Result,Notes
 KK-001,Setup,Install & tests,Backend unit + acceptance tests pass,"Node 20+, repo cloned","1. npm run install:all
-2. npm test",—,"12 tests pass, 0 fail (includes ACCEPTANCE ₹168 / ₹618 test)",P0,Automated,Rules,Not Run,,
+2. npm test",—,"All backend unit and acceptance tests pass, including ACCEPTANCE ₹168 / ₹618 test",P0,Automated,Rules,Pass,"npm test: 23 passed, 0 failed (2026-11-29).",
 KK-002,Setup,Health,API health and config respond,npm run dev:api running,"1. GET /api/health
 2. GET /api/config",—,"/api/health → {""ok"":true}. /api/config shows llm (provider:model or ""rules""), stt (""browser"" or ""sarvam""), store (""memory"" or ""postgres"")",P0,API,Both,Not Run,,
 KK-003,Setup,Frontend build,Production build served by API,npm run build done,"1. npm start
@@ -161,7 +161,7 @@ KK-102,Deploy,Render,Blueprint deploy,Repo on GitHub; Render account,"1. New →
 KK-103,Deploy,Render,Voice acceptance on the deployed URL,"Deployed, Android Chrome",1. Run ACCEPTANCE steps 1–3 by voice,ACCEPTANCE utterances,₹168 bill and Sharma ji ₹618 by voice; no console errors,P0,Acceptance,LLM,Not Run,,
 
 KK-104,AI,LLM fallback,Mistral answers when the primary LLM fails,backend/.env has a bad LLM_API_KEY and a valid MISTRAL_API_KEY,"1. Restart the API
-2. Say the ACCEPTANCE step-1 line","Do kilo atta, ek Parle-G aur aadha litre Amul doodh","Bill builds with 3 lines and ₹148; /api/interpret source = llm:mistral; log shows ""groq failed (HTTP 401) → mistral ok""",P0,Fallback,LLM,Not Run,,Keys are never logged
+2. Say the ACCEPTANCE step-1 line","Do kilo atta, ek Parle-G aur aadha litre Amul doodh","Bill builds with 3 lines and ₹148; /api/interpret source = llm:mistral; log shows ""groq failed (HTTP 401) → mistral ok""",P0,Fallback,LLM,Blocked,,"Mistral workspace has no API budget (402). Activate the free tier or billing at console.mistral.ai; no code change needed. Keys are never logged."
 KK-105,AI,LLM fallback,Rules answer when both LLMs fail,LLM_API_KEY and MISTRAL_API_KEY both blank or invalid,"1. Restart the API
 2. Say the ACCEPTANCE step-1 line","Do kilo atta, ek Parle-G aur aadha litre Amul doodh",Bill still builds with 3 lines and ₹148; source = rules; no error shown to the shopkeeper,P0,Fallback,Rules,Not Run,,Final fallback must stay intact
 KK-106,API,Config,/api/config shows the chains and no keys,npm run dev:api running with all keys set,"1. GET /api/config
