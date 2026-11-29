@@ -38,8 +38,10 @@ const ResultSchema = z.object({
 
 function systemPrompt(snapshot, draft) {
   const byId = new Map(snapshot.products.map((p) => [p.id, p]));
-  const catalog = snapshot.products.map((p) => ({ name: p.name_en, hi: p.name_hi, aliases: p.aliases, unit: p.unit === 'pc' ? 'packet/piece' : p.unit === 'kg' ? `${p.pack_size} kg pack` : `${p.pack_size} litre pack` }));
-  const customers = snapshot.customers.map((c) => c.name);
+  // Compact catalog: "Name/हिंदी|aliases|unit" keeps the prompt small enough for Groq's free 8k TPM limit.
+  const unitCode = (p) => (p.unit === 'kg' ? `kg${Number(p.pack_size)}` : p.unit === 'l' ? `l${Number(p.pack_size)}` : 'pc');
+  const catalog = snapshot.products.map((p) => `${p.name_en}/${p.name_hi || ''}|${(p.aliases || []).join(',')}|${unitCode(p)}`).join('\n');
+  const customers = snapshot.customers.map((c) => c.name).join(', ');
   const bill = draft.map((l) => ({ product: byId.get(l.productId)?.name_en, quantity: l.qty }));
   const today = new Date().toISOString().slice(0, 10);
   return `You are the language engine of "Kaho Kirana", a voice billing assistant for Indian kirana shops.
@@ -71,8 +73,9 @@ Rules:
 - confidence 0..1 for each action. If below 0.7, return a clarify action instead.
 - reply_language: main language of the utterance as an ISO code (hi, en, mr, gu, ta, ...).
 
-Catalog: ${JSON.stringify(catalog)}
-Customers: ${JSON.stringify(customers)}
+Catalog (name/hindi|aliases|unit; kgN = N kg pack, lN = N litre pack, pc = packet/piece):
+${catalog}
+Customers: ${customers}
 Current bill: ${JSON.stringify(bill)}
 Today: ${today}
 
@@ -85,35 +88,46 @@ Examples:
 "Jinka 500 se zyada baaki hai unko yaad dilao" → {"actions":[{"type":"remind","amount":500,"confidence":0.9}],"reply_text":"","reply_language":"hi"}`;
 }
 
+// One short retry when the provider rate-limits a burst (Groq's free tier is 8k tokens/min).
+// If the window is still closed the caller falls back to the rule parser, so the shopkeeper never waits.
+async function fetchJson(url, init) {
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(12000) });
+    if (r.ok) return r.json();
+    const body = await r.text();
+    if (r.status === 429 && attempt === 0) {
+      const wait = Math.min(Number(r.headers.get('retry-after')) || 1.5, 3);
+      await new Promise((done) => setTimeout(done, wait * 1000));
+      continue;
+    }
+    throw new Error(`${PROVIDER} ${r.status}: ${body}`);
+  }
+}
+
 async function callProvider(system, user) {
-  const signal = AbortSignal.timeout(12000);
   if (PROVIDER === 'openai' || PROVIDER === 'groq') {
     // Groq is OpenAI-compatible; same request shape, different base URL and model.
     const url = PROVIDER === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
-    const r = await fetch(url, {
-      method: 'POST', signal,
+    const data = await fetchJson(url, {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${KEY}` },
       body: JSON.stringify({ model: MODEL, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
     });
-    if (!r.ok) throw new Error(`${PROVIDER} ${r.status}: ${await r.text()}`);
-    return (await r.json()).choices?.[0]?.message?.content || '';
+    return data.choices?.[0]?.message?.content || '';
   }
   if (PROVIDER === 'gemini') {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${KEY}`, {
-      method: 'POST', signal,
+    const data = await fetchJson(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${KEY}`, {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
     });
-    if (!r.ok) throw new Error(`gemini ${r.status}: ${await r.text()}`);
-    return (await r.json()).candidates?.[0]?.content?.parts?.[0]?.text || '';
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
   }
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST', signal,
+  const data = await fetchJson('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({ model: MODEL, max_tokens: 700, temperature: 0, system, messages: [{ role: 'user', content: user }] }),
   });
-  if (!r.ok) throw new Error(`anthropic ${r.status}: ${await r.text()}`);
-  const data = await r.json();
   return data.content?.map((c) => c.text || '').join('') || '';
 }
 

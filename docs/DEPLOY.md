@@ -9,6 +9,10 @@ All three secrets live in the Render dashboard, never in the repo.
 2. Copy the `gsk_…` value. You will paste it into Render as `LLM_API_KEY`.
 3. Leave `LLM_MODEL` empty to use the default `openai/gpt-oss-120b`, or set a model your account exposes.
 
+> The free Groq tier allows **8,000 tokens per minute**. One utterance costs ~2k tokens (catalog + rules), so
+> rapid-fire turns can hit `429`. The API retries once with the provider's `retry-after`, then falls back to the
+> built-in rule parser, which still handles every demo phrase. Upgrade to Dev tier for a busy counter.
+
 ## 2. Supabase Postgres
 
 1. Create a project in the **Mumbai** region.
@@ -80,6 +84,7 @@ Then restart the Render service and confirm `GET /api/snapshot` still returns th
 | `store:"memory"` | `DATABASE_URL` empty, wrong password, or missing `?sslmode=require`. |
 | Groq 401 | Key revoked or copied with whitespace. |
 | Groq 400 model error | Set `LLM_MODEL` to a model listed at <https://console.groq.com/docs/models>. |
+| Groq 429 / `llm failed, falling back to rules` in logs | Free tier is 8k tokens/min; utterances under ~5s apart exceed it. The app retries, then uses the rule parser. Space turns or upgrade the Groq tier. |
 | Mic does not start | Must be HTTPS (Render URL) or localhost; check Chrome site permissions. |
 | First request slow | Free Render instances sleep after 15 minutes idle (≈1 minute cold start). |
 
