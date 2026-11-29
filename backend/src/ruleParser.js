@@ -115,12 +115,12 @@ export function parseRules(transcript) {
   if (!s) return { actions: [action('clarify', { confidence: 0 })], reply_text: '' };
   const short = s.split(' ').length <= 3;
 
-  // 1) Pure yes / no
+  // 1) Undo first: "pichla cancel" contains "cancel"/"nahi"-style words but is not a no.
+  if (has(s, UNDO)) return { actions: [action('undo')], reply_text: '' };
+
+  // 2) Pure yes / no
   if (short && has(s, YES) && !has(s, NO)) return { actions: [action('confirm')], reply_text: '' };
   if (short && has(s, NO) && !numberIn(s)) return { actions: [action('cancel')], reply_text: '' };
-
-  // 2) Undo
-  if (has(s, UNDO)) return { actions: [action('undo')], reply_text: '' };
 
   // 3) Reminders (before balance questions: "jinka 500 se zyada baaki hai, unko yaad dilao")
   if (has(s, REMIND)) {
