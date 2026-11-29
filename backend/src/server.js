@@ -7,7 +7,8 @@ import cors from 'cors';
 import { createStore } from './store/index.js';
 import { buildRouter } from './routes.js';
 import { llmInfo } from './llm.js';
-import { sttEnabled } from './stt.js';
+import { sttInfo } from './stt.js';
+import { ttsInfo } from './tts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -33,5 +34,5 @@ app.use((err, req, res, next) => {
 
 const port = Number(process.env.PORT || 8787);
 app.listen(port, () => {
-  console.log(`Kaho Kirana API on :${port} | store=${store.kind} | llm=${llmInfo()} | stt=${sttEnabled() ? 'sarvam' : 'browser'}`);
+  console.log(`Kaho Kirana API on :${port} | store=${store.kind} | llm=${llmInfo()} | stt=${sttInfo()} | tts=${ttsInfo()}`);
 });

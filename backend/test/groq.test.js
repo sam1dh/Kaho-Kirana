@@ -19,7 +19,7 @@ test('Groq provider calls the OpenAI-compatible endpoint and parses JSON actions
   try {
     // Query string busts the ESM cache so the provider env vars above are used.
     const { interpretWithLLM, llmInfo } = await import('../src/llm.js?groq-test');
-    assert.equal(llmInfo(), 'groq:openai/gpt-oss-120b');
+    assert.equal(llmInfo(), 'groq:openai/gpt-oss-120b → rules');
 
     const snapshot = {
       products: [{ id: 'p1', name_en: 'Parle-G', name_hi: 'पारले-जी', aliases: ['parle'], unit: 'pc', pack_size: 1 }],

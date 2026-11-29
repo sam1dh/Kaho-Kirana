@@ -21,7 +21,7 @@ export function makeService(store, { llm = null } = {}) {
       if (llm) {
         try {
           raw = await llm(transcript, snapshot, draft);
-          source = 'llm';
+          source = raw.source || 'llm';
         } catch (e) {
           console.warn('[interpret] LLM failed, falling back to rules:', e.message);
         }

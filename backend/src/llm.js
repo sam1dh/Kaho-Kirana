@@ -1,20 +1,36 @@
-// LLM interpreter: transcript → raw JSON actions. Provider-agnostic (Anthropic, OpenAI, Gemini) via fetch.
+// LLM interpreter: transcript → raw JSON actions.
+// Provider chain: primary (LLM_PROVIDER + LLM_API_KEY) → Mistral (MISTRAL_API_KEY) → offline rule parser.
 // The LLM NEVER does arithmetic: it only extracts intent, names, quantities and units.
 
 import { z } from 'zod';
 
-const PROVIDER = (process.env.LLM_PROVIDER || 'anthropic').toLowerCase();
-const KEY = process.env.LLM_API_KEY || '';
+const PRIMARY = (process.env.LLM_PROVIDER || 'anthropic').toLowerCase();
+const PRIMARY_KEY = process.env.LLM_API_KEY || '';
 const DEFAULT_MODELS = {
   anthropic: 'claude-haiku-5-5',
   openai: 'gpt-4.1-mini',
   gemini: 'gemini-2.5-flash',
   groq: 'openai/gpt-oss-120b', // Groq OpenAI-compatible API; gpt-oss-120b supports JSON mode
 };
-const MODEL = process.env.LLM_MODEL || DEFAULT_MODELS[PROVIDER];
+const PRIMARY_MODEL = process.env.LLM_MODEL || DEFAULT_MODELS[PRIMARY];
 
-export const llmEnabled = () => Boolean(KEY);
-export const llmInfo = () => (KEY ? `${PROVIDER}:${MODEL}` : 'rules');
+const MISTRAL_KEY = process.env.MISTRAL_API_KEY || '';
+const MISTRAL_MODEL = process.env.MISTRAL_MODEL || 'mistral-small-latest';
+const TIMEOUT_MS = 8000; // per provider; a slow provider must not keep the shopkeeper waiting
+
+// Providers actually usable, in the order they are tried.
+function providers() {
+  const list = [];
+  if (PRIMARY_KEY) list.push({ name: PRIMARY, model: PRIMARY_MODEL, key: PRIMARY_KEY });
+  if (MISTRAL_KEY) list.push({ name: 'mistral', model: MISTRAL_MODEL, key: MISTRAL_KEY });
+  return list;
+}
+
+export const llmEnabled = () => providers().length > 0;
+export const llmInfo = () => {
+  const p = providers();
+  return p.length ? `${p.map((x) => `${x.name}:${x.model}`).join(' → ')} → rules` : 'rules';
+};
 
 const num = z.preprocess((v) => (v === null || v === undefined || v === '' ? 0 : Number(v)), z.number().catch(0));
 const str = z.preprocess((v) => (v === null || v === undefined ? '' : String(v)), z.string());
@@ -88,52 +104,84 @@ Examples:
 "Jinka 500 se zyada baaki hai unko yaad dilao" → {"actions":[{"type":"remind","amount":500,"confidence":0.9}],"reply_text":"","reply_language":"hi"}`;
 }
 
-// One short retry when the provider rate-limits a burst (Groq's free tier is 8k tokens/min).
-// If the window is still closed the caller falls back to the rule parser, so the shopkeeper never waits.
-async function fetchJson(url, init) {
-  for (let attempt = 0; ; attempt++) {
-    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(12000) });
-    if (r.ok) return r.json();
-    const body = await r.text();
-    if (r.status === 429 && attempt === 0) {
-      const wait = Math.min(Number(r.headers.get('retry-after')) || 1.5, 3);
-      await new Promise((done) => setTimeout(done, wait * 1000));
-      continue;
-    }
-    throw new Error(`${PROVIDER} ${r.status}: ${body}`);
-  }
+// Classify a failure for the log line (never includes the key or the transcript).
+function reason(e) {
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timeout';
+  if (e?.status) return `HTTP ${e.status}`;
+  if (e?.invalid) return 'invalid JSON';
+  return 'network';
 }
 
-async function callProvider(system, user) {
-  if (PROVIDER === 'openai' || PROVIDER === 'groq') {
+async function postJson(url, init, provider) {
+  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!r.ok) {
+    const body = await r.text().catch(() => '');
+    throw Object.assign(new Error(`${provider} ${r.status}`), { status: r.status, detail: body.slice(0, 200) });
+  }
+  return r.json();
+}
+
+async function callProvider(system, user, { name, model, key }) {
+  if (name === 'openai' || name === 'groq') {
     // Groq is OpenAI-compatible; same request shape, different base URL and model.
-    const url = PROVIDER === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
-    const data = await fetchJson(url, {
+    const url = name === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
+    const data = await postJson(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${KEY}` },
-      body: JSON.stringify({ model: MODEL, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-    });
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+    }, name);
     return data.choices?.[0]?.message?.content || '';
   }
-  if (PROVIDER === 'gemini') {
-    const data = await fetchJson(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${KEY}`, {
+  if (name === 'mistral') {
+    const data = await postJson('https://api.mistral.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+    }, 'mistral');
+    return data.choices?.[0]?.message?.content || '';
+  }
+  if (name === 'gemini') {
+    const data = await postJson(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
-    });
+    }, 'gemini');
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
   }
-  const data = await fetchJson('https://api.anthropic.com/v1/messages', {
+  const data = await postJson('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 700, temperature: 0, system, messages: [{ role: 'user', content: user }] }),
-  });
+    headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model, max_tokens: 700, temperature: 0, system, messages: [{ role: 'user', content: user }] }),
+  }, 'anthropic');
   return data.content?.map((c) => c.text || '').join('') || '';
 }
 
+// Same zod schema for every provider: a malformed answer is an error, so the next provider gets a turn.
+function parseResult(text) {
+  const jsonStr = String(text).slice(String(text).indexOf('{'), String(text).lastIndexOf('}') + 1);
+  if (!jsonStr.startsWith('{')) throw Object.assign(new Error('No JSON object in reply'), { invalid: true });
+  try {
+    return ResultSchema.parse(JSON.parse(jsonStr));
+  } catch (e) {
+    throw Object.assign(new Error(`Invalid action JSON: ${e.message}`), { invalid: true });
+  }
+}
+
+// Try each provider in order; the caller (service.js) falls back to the rule parser if all fail.
 export async function interpretWithLLM(transcript, snapshot, draft) {
-  const text = await callProvider(systemPrompt(snapshot, draft), transcript);
-  const jsonStr = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
-  const parsed = ResultSchema.parse(JSON.parse(jsonStr));
-  return parsed;
+  const system = systemPrompt(snapshot, draft);
+  const chain = providers();
+  const failures = [];
+  for (const p of chain) {
+    try {
+      const parsed = parseResult(await callProvider(system, transcript, p));
+      console.log(`[llm] ${failures.length ? `${failures.join(' → ')} → ` : ''}${p.name} ok`);
+      return { ...parsed, source: `llm:${p.name}` };
+    } catch (e) {
+      failures.push(`${p.name} failed (${reason(e)})`);
+      if (e.detail) console.warn(`[llm] ${p.name} error body: ${e.detail}`);
+    }
+  }
+  if (failures.length) console.warn(`[llm] ${failures.join(' → ')} → rules`);
+  throw Object.assign(new Error('All LLM providers failed'), { source: 'rules' });
 }
