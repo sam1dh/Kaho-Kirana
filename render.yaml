@@ -23,5 +23,23 @@ services:
         sync: false        # optional override
       - key: DATABASE_URL
         sync: false        # Supabase "Session pooler" connection string (leave empty → in-memory demo store)
+      - key: MISTRAL_API_KEY
+        sync: false        # secret: fallback LLM when LLM_API_KEY fails
+      - key: MISTRAL_MODEL
+        value: mistral-small-latest
+      - key: DEEPGRAM_API_KEY
+        sync: false        # secret: primary speech-to-text (Nova-3, language=multi)
+      - key: DEEPGRAM_MODEL
+        value: nova-3
+      - key: DEEPGRAM_LANGUAGE
+        value: multi
       - key: SARVAM_API_KEY
-        sync: false        # optional: server-side Hinglish STT
+        sync: false        # optional: STT fallback when Deepgram fails
+      - key: CARTESIA_API_KEY
+        sync: false        # secret: female Hindi voice
+      - key: CARTESIA_MODEL
+        value: sonic-3.5
+      - key: CARTESIA_VERSION
+        value: "2026-08-14"
+      - key: CARTESIA_VOICE_ID
+        value: a81fccdc-5595-4dfc-ae76-4de6a515b8a2   # Meera, female Hindi

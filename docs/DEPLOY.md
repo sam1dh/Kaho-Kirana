@@ -39,17 +39,25 @@ postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/po
 | `LLM_PROVIDER` | `groq` (already set by the Blueprint) |
 | `LLM_MODEL` | optional; leave empty for `openai/gpt-oss-120b` |
 | `DATABASE_URL` | Supabase Session pooler URL |
-| `SARVAM_API_KEY` | optional; only if you want server-side Hinglish STT |
+| `MISTRAL_API_KEY` | fallback LLM when the Groq call fails or is rate-limited |
+| `DEEPGRAM_API_KEY` | primary speech-to-text (Nova-3, `language=multi`) |
+| `CARTESIA_API_KEY` | text-to-speech (female Hindi voice, Meera) |
+| `SARVAM_API_KEY` | optional; STT fallback when Deepgram fails |
+| `CARTESIA_VOICE_ID` | optional; already set by the Blueprint |
 
 4. Deploy. Wait for the health check `/api/health` to pass.
 5. Open `/api/config`. It must show:
 
 ```json
-{"llm":"groq:openai/gpt-oss-120b","stt":"browser","store":"postgres"}
+{"llm":"groq:openai/gpt-oss-120b → mistral:mistral-small-latest → rules","stt":"deepgram","tts":"cartesia","store":"postgres"}
 ```
 
 If it shows `llm:"rules"`, the key is missing or the provider is wrong. If it shows
 `store:"memory"`, `DATABASE_URL` is missing or unreachable.
+
+> A `402` from Mistral (`billing_no_api_budget_configured`) means the key is valid but the account has no API
+> budget: add a payment method or activate a plan at <https://console.mistral.ai>. Until then the rule parser
+> answers, so the app keeps working.
 
 ## 4. Phone install
 
