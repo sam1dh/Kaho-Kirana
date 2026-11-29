@@ -127,7 +127,11 @@ function PendingSheet() {
     );
   }
   if (p.kind === 'payment_amount') {
-    const submit = (e) => { e.preventDefault(); if (Number(payAmt) > 0) { setPaymentReceived({ customerId: p.customer.id, amount: Number(payAmt) }); setPayAmt(''); } };
+    const submit = (e) => {
+      e.preventDefault();
+      const amt = Number(payAmt) || p.customer.balance;
+      if (amt > 0) { setPaymentReceived({ customerId: p.customer.id, amount: amt }); setPayAmt(''); }
+    };
     return (
       <Sheet open onClose={cancelPending} label={S.paymentAmountTitle}>
         <div className="sheet-head">
@@ -139,7 +143,6 @@ function PendingSheet() {
           <input autoFocus inputMode="decimal" value={payAmt} onChange={(e) => setPayAmt(e.target.value.replace(/[^\d.]/g, ''))} placeholder={String(p.customer.balance)} aria-label={S.paymentAmountTitle} />
           <Button kind="primary" type="submit">{S.jama}</Button>
         </form>
-        <ListeningPill />
       </Sheet>
     );
   }
