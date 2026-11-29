@@ -26,6 +26,28 @@ npm test                                  # backend tests incl. the spec's accep
 
 Open http://localhost:5173 in **Chrome** (best Web Speech support). Use the typed box to test every flow without a mic.
 
+## Run with Docker (one command, works on a fresh clone)
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:8787** — the image builds the PWA and serves the API **and** the app on a
+single port, exactly like the Render production service. Health check: `curl localhost:8787/api/health`.
+
+**No configuration is needed.** With no LLM key the built-in Hinglish rule parser answers, and with no
+`DATABASE_URL` the in-memory demo store is used (data resets when the container stops). To run with the
+real LLM, Postgres and Sarvam, create `backend/.env` from the template — compose picks it up automatically:
+
+```bash
+cp backend/.env.example backend/.env   # optional: fill in the keys below, then
+docker compose up --build              # restart so the container reads them
+curl localhost:8787/api/config         # shows which LLM / STT / store is live
+```
+
+Secrets never enter the image: `.dockerignore` excludes every `.env`, so keys are injected at runtime only.
+`docker compose down` stops the stack.
+
 ## Environment variables (`backend/.env`)
 
 | Var | Needed? | What |

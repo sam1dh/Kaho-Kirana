@@ -1,0 +1,22 @@
+# docker compose up  →  http://localhost:8787
+#
+# Works on a fresh clone with no configuration at all: with no LLM key the app uses
+# its built-in Hinglish rule parser, and with no DATABASE_URL it uses the in-memory
+# demo store. Drop your keys into backend/.env to switch on the LLM and Postgres.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kaho-kirana:local
+    container_name: kaho-kirana
+    ports:
+      - "8787:8787"
+    environment:
+      PORT: 8787
+      SHOP_TZ_OFFSET_MIN: 330
+    # Optional: created from backend/.env.example; ignored if the file does not exist.
+    env_file:
+      - path: backend/.env
+        required: false
+    restart: unless-stopped
