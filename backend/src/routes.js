@@ -2,7 +2,9 @@ import express from 'express';
 import { z } from 'zod';
 import { makeService } from './service.js';
 import { interpretWithLLM, llmEnabled, llmInfo } from './llm.js';
-import { transcribe, sttEnabled } from './stt.js';
+import { transcribe, sttInfo } from './stt.js';
+import { synthesize, ttsInfo } from './tts.js';
+import { rateLimit } from './limits.js';
 
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -27,6 +29,10 @@ const BillBody = z.object({
 const StockBody = z.object({ productId: z.string(), qty: z.number().positive(), cost: z.number().min(0).optional(), expiry: z.string().nullable().optional() });
 const CustomerBody = z.object({ name: z.string().trim().min(1).max(80), phone: z.string().trim().max(15).optional() });
 const PaymentBody = z.object({ customerId: z.string().min(1), amount: z.number().positive().max(10000000) });
+const TtsBody = z.object({
+  text: z.string().trim().min(1).max(300),
+  lang: z.enum(['hi', 'en', 'mr', 'gu', 'bn', 'ta', 'te', 'kn', 'ml', 'pa', 'or']).optional().default('hi'),
+});
 
 function validate(schema, body) {
   const r = schema.safeParse(body);
@@ -35,8 +41,12 @@ function validate(schema, body) {
 }
 
 export function buildRouter(store) {
+  // NOTE: /api/config reports provider names only (never keys).
   const svc = makeService(store, { llm: llmEnabled() ? interpretWithLLM : null });
   const r = express.Router();
+  // Protect the paid voice keys: ~20 recordings and ~60 spoken replies per shop per minute.
+  const sttLimit = rateLimit({ max: 20, windowMs: 60000 });
+  const ttsLimit = rateLimit({ max: 60, windowMs: 60000 });
 
   const shop = ah(async (req, res, next) => {
     const id = req.get('x-shop-id');
@@ -52,7 +62,8 @@ export function buildRouter(store) {
   });
 
   r.get('/health', (req, res) => res.json({ ok: true }));
-  r.get('/config', (req, res) => res.json({ llm: llmInfo(), stt: sttEnabled() ? 'sarvam' : 'browser', store: store.kind }));
+  // Provider NAMES only — never keys.
+  r.get('/config', (req, res) => res.json({ llm: llmInfo(), stt: sttInfo(), tts: ttsInfo(), store: store.kind }));
 
   r.post('/shops', ah(async (req, res) => {
     const body = validate(ShopBody, req.body);
@@ -99,9 +110,20 @@ export function buildRouter(store) {
     res.json({ ok: true, snapshot: await store.snapshot(req.shopId) });
   }));
 
-  r.post('/stt', express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '8mb' }), ah(async (req, res) => {
+  r.post('/stt', shop, sttLimit, express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '8mb' }), ah(async (req, res) => {
     if (!req.body?.length) return res.status(400).json({ error: 'No audio' });
-    res.json(await transcribe(req.body, req.get('content-type'), String(req.query.lang || 'hi-IN')));
+    // Keyterm prompting: the shop's own catalogue makes brand names (Parle-G, Aashirvaad) come through.
+    const snap = await store.snapshot(req.shopId);
+    const terms = [...new Set(snap.products.flatMap((p) => [p.name_en, p.name_hi, ...(p.aliases || [])]).filter(Boolean))].slice(0, 40);
+    res.json(await transcribe(req.body, req.get('content-type'), String(req.query.lang || 'hi-IN'), { terms }));
+  }));
+
+  r.post('/tts', shop, ttsLimit, ah(async (req, res) => {
+    const body = validate(TtsBody, req.body);
+    const { buffer, contentType } = await synthesize(body.text, body.lang);
+    res.set('Content-Type', contentType);
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.send(buffer);
   }));
 
   return r;
