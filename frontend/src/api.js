@@ -28,6 +28,7 @@ async function request(path, { method = 'GET', body, headers = {}, raw = false }
       return request(path, { method, body, headers, raw }, true);
     }
   }
+  if (res.status === 429) throw Object.assign(new Error('Bahut zyada requests. Thodi der baad try karein.'), { status: 429, data });
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, data });
   return data;
 }
@@ -65,4 +66,14 @@ export const api = {
   undo: (id) => request('/actions/undo', { method: 'POST', body: { id } }),
   reset: () => request('/reset', { method: 'POST' }),
   stt: (blob, lang) => request(`/stt?lang=${encodeURIComponent(lang)}`, { method: 'POST', body: blob, raw: true, headers: { 'Content-Type': blob.type || 'audio/webm' } }),
+  // Server TTS returns audio bytes, not JSON → plain fetch.
+  tts: async (text, lang) => {
+    const res = await fetch(`${BASE}/api/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(shopId ? { 'x-shop-id': shopId } : {}) },
+      body: JSON.stringify({ text, lang }),
+    });
+    if (!res.ok) throw Object.assign(new Error(`Voice failed (${res.status})`), { status: res.status });
+    return res.blob();
+  },
 };

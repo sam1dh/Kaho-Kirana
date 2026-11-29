@@ -74,6 +74,7 @@ export function AppProvider({ children }) {
     const auto = Boolean(opts.autoListen);
     if (profileRef.current?.voiceReplies !== false) {
       speak(msg, ul, {
+        tts: config?.tts || 'browser',
         queue: opts.queue,
         onend: auto
           ? () => setTimeout(() => {
@@ -87,7 +88,7 @@ export function AppProvider({ children }) {
           : undefined,
       });
     }
-  }, [ul]);
+  }, [ul, config?.tts]);
 
   const products = () => new Map((snapRef.current?.products || []).map((p) => [p.id, p]));
   const customerById = (id) => snapRef.current?.customers.find((c) => c.id === id);
@@ -110,7 +111,8 @@ export function AppProvider({ children }) {
   const handleRef = useRef(null);
   const speech = useSpeech({
     locale: sttLocale(lang),
-    mode: config?.stt === 'sarvam' ? 'server' : 'browser',
+    // Any server transcriber (deepgram / sarvam) records and uploads; "browser" uses Web Speech.
+    mode: config?.stt && config.stt !== 'browser' ? 'server' : 'browser',
     onFinal: (t) => handleRef.current?.(t),
   });
   speechRef.current = speech;
@@ -121,6 +123,7 @@ export function AppProvider({ children }) {
   }, [micBlocked, speech, showToast, S]);
   useEffect(() => {
     if (speech.error === 'not-allowed') { showToast(S.micUnsupported); setTypeOpen(true); }
+    else if (speech.error === 'stt-failed') showToast(S.sttFallback);
   }, [speech.error, showToast, S]);
 
   // ── Draft helpers ─────────────────────────────────────────

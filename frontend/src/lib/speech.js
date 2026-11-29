@@ -1,10 +1,12 @@
-// Voice in (Web Speech API, or MediaRecorder → /api/stt for Sarvam) and voice out (speechSynthesis).
+// Voice in (browser Web Speech, or MediaRecorder → /api/stt for Deepgram/Sarvam) and voice out
+// (Cartesia audio with speechSynthesis fallback).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 
 const SR = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 const SILENCE_MS = 5000; // spec: silence for 5 s → stop listening, keep transcript
 const MAX_RECORD_MS = 12000;
+const TTS_TIMEOUT_MS = 2500; // slow voice → speak with the device instead of leaving the shopkeeper waiting
 
 export const browserSttSupported = () => Boolean(SR);
 export const recorderSupported = () => typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
@@ -12,17 +14,19 @@ export const recorderSupported = () => typeof window !== 'undefined' && !!naviga
 /**
  * useSpeech({ locale: 'hi-IN', mode: 'browser' | 'server', onFinal(text) })
  * Tap to start, tap to stop. Browser mode auto-ends after a pause; both modes stop after 5 s of silence.
+ * If the server transcriber fails, that utterance is dropped with a toast and the next tap uses the browser.
  */
 export function useSpeech({ locale = 'hi-IN', mode = 'browser', onFinal }) {
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState('');
   const [error, setError] = useState(null);
+  const [serverDown, setServerDown] = useState(false);
   const cbRef = useRef(onFinal);
   const recRef = useRef(null);
   const interimRef = useRef('');
   cbRef.current = onFinal;
 
-  const server = mode === 'server' || (!SR && recorderSupported());
+  const server = !serverDown && (mode === 'server' || (!SR && recorderSupported()));
   const supported = server ? recorderSupported() : Boolean(SR);
 
   const stop = useCallback(() => {
@@ -85,9 +89,11 @@ export function useSpeech({ locale = 'hi-IN', mode = 'browser', onFinal }) {
         const { transcript } = await api.stt(blob, locale);
         setInterim('');
         if (transcript?.trim()) cbRef.current?.(transcript.trim());
-      } catch (e) {
+      } catch {
+        // Server STT down: tell the user once, then use browser recognition from the next tap onwards.
         setInterim('');
-        setError(e.message);
+        setServerDown(true);
+        setError('stt-failed');
       }
     };
     recRef.current = rec;
@@ -113,7 +119,7 @@ export function useSpeech({ locale = 'hi-IN', mode = 'browser', onFinal }) {
 
   useEffect(() => () => stop(), [stop]);
 
-  return { listening, interim, error, supported, start, stop, toggle };
+  return { listening, interim, error, supported, start, stop, toggle, serverDown };
 }
 
 // ── Text-to-speech ─────────────────────────────────────────
@@ -124,17 +130,23 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.onvoiceschanged = load;
 }
 
+let audioEl = null;
+let speakToken = 0;
+const ttsUrls = new Map(); // `${lang}:${text}` → object URL (small client cache)
+
 export function stopSpeaking() {
+  speakToken += 1;
+  if (typeof window !== 'undefined' && audioEl) {
+    try { audioEl.pause(); } catch { /* not playing */ }
+    audioEl.onended = null;
+    audioEl.onerror = null;
+    audioEl.removeAttribute('src');
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
 }
 
-/**
- * speak({ text, say }, 'hi') — `say` is the Devanagari version for Hindi voices; falls back to the
- * Latin `text` with an Indian-English voice if the device has no Hindi voice.
- */
-export function speak(msg, uiLang = 'hi', { queue = false, onend } = {}) {
-  const done = () => { if (typeof onend === 'function') onend(); };
-  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !msg) { done(); return; }
+function speakBrowser(msg, uiLang, done) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) { done(); return; }
   const voices = voicesCache.length ? voicesCache : window.speechSynthesis.getVoices();
   const hiVoice = voices.find((v) => v.lang === 'hi-IN') || voices.find((v) => v.lang?.startsWith('hi'));
   const enVoice = voices.find((v) => v.lang === 'en-IN') || voices.find((v) => v.lang?.startsWith('en'));
@@ -148,6 +160,54 @@ export function speak(msg, uiLang = 'hi', { queue = false, onend } = {}) {
   u.rate = 1.02;
   u.onend = done;
   u.onerror = done;
-  if (!queue) window.speechSynthesis.cancel();
   window.speechSynthesis.speak(u);
+}
+
+function playUrl(url, token, done) {
+  if (!audioEl) audioEl = new Audio();
+  audioEl.onended = null;
+  audioEl.onerror = null;
+  audioEl.src = url;
+  audioEl.onended = () => { if (token === speakToken) done(); };
+  audioEl.onerror = () => { if (token === speakToken) done(); };
+  return audioEl.play().then(() => true).catch(() => false);
+}
+
+/**
+ * speak({ text, say }, 'hi', { tts: 'cartesia' | 'browser', queue, onend })
+ * `say` is the Devanagari version for Hindi; with Cartesia it is sent with language hi.
+ * Any TTS error or a slow reply falls back to the device voice for that reply.
+ */
+export function speak(msg, uiLang = 'hi', { queue = false, onend, tts = 'browser' } = {}) {
+  if (!msg) { onend?.(); return; }
+  if (!queue) stopSpeaking();
+  const token = ++speakToken;
+  const done = () => { if (token === speakToken) onend?.(); };
+
+  if (tts !== 'cartesia' || typeof window === 'undefined') { speakBrowser(msg, uiLang, done); return; }
+
+  const lang = uiLang === 'hi' && msg.say ? 'hi' : 'en';
+  const text = String((lang === 'hi' && msg.say) || msg.text || '').replace(/₹/g, '').slice(0, 300);
+  if (!text) { speakBrowser(msg, uiLang, done); return; }
+
+  const cacheKey = `${lang}:${text}`;
+  if (ttsUrls.has(cacheKey)) {
+    playUrl(ttsUrls.get(cacheKey), token, done).then((ok) => { if (!ok && token === speakToken) speakBrowser(msg, uiLang, done); });
+    return;
+  }
+
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), TTS_TIMEOUT_MS); });
+  Promise.race([api.tts(text, lang).catch(() => null), timeout])
+    .then(async (blob) => {
+      clearTimeout(timer);
+      if (token !== speakToken) return; // a newer reply or the mic cancelled this one
+      if (!blob) { speakBrowser(msg, uiLang, done); return; }
+      const url = URL.createObjectURL(blob);
+      if (ttsUrls.size >= 40) URL.revokeObjectURL(ttsUrls.values().next().value);
+      ttsUrls.set(cacheKey, url);
+      const ok = await playUrl(url, token, done);
+      if (!ok && token === speakToken) speakBrowser(msg, uiLang, done);
+    })
+    .catch(() => { clearTimeout(timer); if (token === speakToken) speakBrowser(msg, uiLang, done); });
 }

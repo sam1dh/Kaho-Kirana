@@ -61,7 +61,7 @@ const UI = {
     stockTitle: 'Stock', lowStock: 'Kam stock', expiring: 'Expire hone wala', allItems: 'Saara saaman', stockHint: 'Boliye: “Distributor se 2 peti Maggi aayi, 1300 rupaye”', left: 'bache',
     billsTitle: 'Aaj ke bills', noBills: 'Aaj abhi tak koi bill nahi.', undoLast: 'Pichla cancel karein',
     settings: 'Settings', voiceReplies: 'Bolkar jawab', shopId: 'Shop ID (doosre phone par login ke liye)', resetDemo: 'Demo data reset karein', redoOnboarding: 'Onboarding phir se', resetDone: 'Demo data reset ho gaya',
-    loginTitle: 'Login', loginSub: 'Apna Shop ID daalein (Settings mein milega).', loginBtn: 'Login karein', loginFail: 'Shop nahi mila', micUnsupported: 'Is browser mein mic nahi chalega — type karein. (Chrome best hai)',
+    loginTitle: 'Login', loginSub: 'Apna Shop ID daalein (Settings mein milega).', loginBtn: 'Login karein', loginFail: 'Shop nahi mila', micUnsupported: 'Is browser mein mic nahi chalega — type karein. (Chrome best hai)', sttFallback: 'Server sun nahi paya — ab browser se sunenge. Phir se mic dabayein.',
     offline: 'Network mein dikkat', answer: 'Jawab',
   },
   en: {
@@ -104,7 +104,7 @@ const UI = {
     stockTitle: 'Stock', lowStock: 'Low stock', expiring: 'Expiring soon', allItems: 'All items', stockHint: 'Say: “2 boxes of Maggi arrived, 1300 rupees”', left: 'left',
     billsTitle: 'Today’s bills', noBills: 'No bills yet today.', undoLast: 'Cancel last action',
     settings: 'Settings', voiceReplies: 'Spoken replies', shopId: 'Shop ID (to log in on another phone)', resetDemo: 'Reset demo data', redoOnboarding: 'Redo onboarding', resetDone: 'Demo data reset',
-    loginTitle: 'Login', loginSub: 'Enter your Shop ID (find it in Settings).', loginBtn: 'Log in', loginFail: 'Shop not found', micUnsupported: 'Mic is not available in this browser — please type. (Chrome works best)',
+    loginTitle: 'Login', loginSub: 'Enter your Shop ID (find it in Settings).', loginBtn: 'Log in', loginFail: 'Shop not found', micUnsupported: 'Mic is not available in this browser — please type. (Chrome works best)', sttFallback: 'Server could not hear that — using browser speech now. Tap the mic again.',
     offline: 'Network problem', answer: 'Answer',
   },
 };
