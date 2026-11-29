@@ -1,0 +1,17 @@
+{
+  "name": "kaho-kirana",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kaho Kirana — Bolo aur dukaan chal padi. Voice-first billing, stock and udhaar PWA for kirana shops.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "dev:api": "npm --prefix backend run dev",
+    "dev:web": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend ci --include=dev && npm --prefix frontend run build && npm --prefix backend ci --omit=dev",
+    "start": "node backend/src/server.js",
+    "test": "npm --prefix backend test"
+  }
+}

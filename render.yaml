@@ -1,0 +1,27 @@
+# Render Blueprint — one web service serves the API and the built PWA (one URL, no CORS).
+# Render Dashboard → New → Blueprint → pick this repo. Then fill the secret env vars in the dashboard.
+services:
+  - type: web
+    name: kaho-kirana
+    runtime: node
+    plan: free            # switch to a paid instance for the pilot (free instances sleep after 15 min idle)
+    region: singapore     # closest Render region to India
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SHOP_TZ_OFFSET_MIN
+        value: "330"
+      - key: LLM_PROVIDER
+        value: groq          # OpenAI-compatible, low latency. Set LLM_API_KEY in the dashboard.
+      - key: LLM_API_KEY
+        sync: false        # secret: set in dashboard (leave empty → built-in rule parser)
+      - key: LLM_MODEL
+        sync: false        # optional override
+      - key: DATABASE_URL
+        sync: false        # Supabase "Session pooler" connection string (leave empty → in-memory demo store)
+      - key: SARVAM_API_KEY
+        sync: false        # optional: server-side Hinglish STT
