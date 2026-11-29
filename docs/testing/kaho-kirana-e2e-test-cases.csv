@@ -1,0 +1,184 @@
+﻿Test ID,Module,Feature,Scenario,Preconditions,Steps,Input (say or type),Expected Result,Priority,Test Type,Mode,Status,Actual Result,Notes
+KK-001,Setup,Install & tests,Backend unit + acceptance tests pass,"Node 20+, repo cloned","1. npm run install:all
+2. npm test",—,"12 tests pass, 0 fail (includes ACCEPTANCE ₹168 / ₹618 test)",P0,Automated,Rules,Not Run,,
+KK-002,Setup,Health,API health and config respond,npm run dev:api running,"1. GET /api/health
+2. GET /api/config",—,"/api/health → {""ok"":true}. /api/config shows llm (provider:model or ""rules""), stt (""browser"" or ""sarvam""), store (""memory"" or ""postgres"")",P0,API,Both,Not Run,,
+KK-003,Setup,Frontend build,Production build served by API,npm run build done,"1. npm start
+2. Open http://localhost:8787/",—,Welcome screen loads from the same origin; no console errors,P0,Smoke,Both,Not Run,,
+KK-004,Onboarding,Welcome,Welcome screen content,Clear site data / new browser profile,1. Open app,—,"Illustration, ""Kaho Kirana"" lockup, tagline ""Bolo aur dukaan chal padi."", supporting text, ""Shuru Karein"" button, ""Already have an account? Login"" link",P1,UI,Both,Not Run,,
+KK-005,Onboarding,Language,Default and selection rules,On Language screen,"1. Observe defaults
+2. Tap Marathi
+3. Tap English (secondary)
+4. Tap Hindi (primary)",Taps,"Defaults: Hindi = 1 (dark blue), English = 2 (sky blue). Tapping another language replaces the secondary. Tapping the secondary clears it. Tapping the primary promotes the secondary to primary. ""Aage Badhein"" disabled only if no primary",P1,Functional,Both,Not Run,,"All 11 scripts render (हिन्दी, ગુજરાતી, বাংলা, தமிழ், తెలుగు, ಕನ್ನಡ, മലയാളം, ਪੰਜਾਬੀ, ଓଡ଼ିଆ)"
+KK-006,Onboarding,Language,Selected language changes onboarding copy,On Language screen,"1. Set primary = English
+2. Continue",Tap English as primary,"Following screens show English copy (""Continue"", ""Tell us about your shop."")",P2,Functional,Both,Not Run,,
+KK-007,Onboarding,Intro carousel,"Three slides, back and skip",On Intro,"1. Tap Aage Badhein twice
+2. Tap back arrow
+3. Tap Skip",—,Slides 1–3 with dots indicator (active dot widens); back goes to previous slide; Skip jumps to Shop details,P2,UI,Both,Not Run,,
+KK-008,Onboarding,Shop details,Validation of required fields,On Shop details,"1. Leave mobile empty or 9 digits
+2. Tap Dukaan Set Karein","Shop: Sharma General Store, Name: Rakesh Sharma, Mobile: 98765","Form not submitted; error ""10 ank ka mobile number daalein"" under Mobile. Shop name and owner name also required",P1,Negative,Both,Not Run,,
+KK-009,Onboarding,Shop details,Successful setup creates shop with demo data,On Shop details,"1. Fill fields
+2. Tap Dukaan Set Karein",Sharma General Store / Rakesh Sharma / 9876543210,"POST /api/shops 201; moves to Microphone step; shop seeded with 30 products, 10 customers, 2 distributors",P0,Functional,Both,Not Run,,
+KK-010,Onboarding,Shop details,Dictate a field by voice,"Chrome, mic allowed","1. Tap the mic inside ""Dukaan ka naam""
+2. Speak","Speak ""Sharma General Store""",Field mic turns dark blue while listening; transcript fills the field; trailing full stop removed,P2,Voice,Both,Not Run,,Spoken digits for mobile are a known gap (see AGENT_PROMPT polish list)
+KK-011,Onboarding,Mic permission,Allow microphone,On Microphone step,"1. Tap Microphone Allow Karein
+2. Allow in browser prompt",—,"Granted state: ""Microphone chalu ho gaya!"", level meter, noise tip, ""Aage Badhein""",P0,Functional,Both,Not Run,,
+KK-012,Onboarding,Mic permission,"Deny microphone, then retry",On Microphone step,"1. Tap Microphone Allow Karein
+2. Block in browser prompt
+3. Tap Phir se koshish karein",—,"Denied state: ""Microphone band hai"", 3 numbered steps, ""Phir se koshish karein"" and ""Type karke aage badhein"". User is never stuck",P0,Negative,Both,Not Run,,
+KK-013,Onboarding,Mic permission,Skip mic and use typing,On Microphone step,"1. Tap Abhi nahi, type karke chalayein",—,"Moves to First voice try with typed input only; later, the mic button in the app opens the typing sheet",P1,Functional,Both,Not Run,,
+KK-014,Onboarding,First voice try,Practice bill by typing,On First voice try,"1. Type in box
+2. Tap Bhejein",Do kilo atta aur ek Parle-G,"""Bahut badhiya!"" + ""Kaho Kirana aapki baat samajh gaya.""; practice bill: Aashirvaad Atta 1kg 2 kg ₹110, Parle-G 1 packet ₹10, Total ₹120; tag ""Save nahi hoga""; stock unchanged",P0,Functional,Both,Not Run,,
+KK-015,Onboarding,First voice try,Practice bill by voice,"Chrome, mic allowed","1. Tap big mic
+2. Speak
+3. Tap again","Say ""Do kilo atta aur ek Parle-G""","Live transcript while listening, then the same practice bill as the typed test",P1,Voice,Both,Not Run,,
+KK-016,Onboarding,First voice try,Try again and skip,Practice bill shown,"1. Tap Phir se try karein
+2. Tap Skip",—,Try again clears the result; Skip goes to Setup complete,P2,Functional,Both,Not Run,,
+KK-017,Onboarding,Setup complete,Summary and open shop,On Setup complete,"1. Check summary
+2. Tap Meri Dukaan Kholein",—,"Shows shop name, language ""Hindi + Angrezi"", voice assistant ""Taiyaar hai""; opens Home",P1,Functional,Both,Not Run,,
+KK-018,Onboarding,Resume,Reload in the middle of onboarding,"Shop created, on Mic step",1. Reload page,—,Resumes at Microphone step with the same shop (no duplicate shop),P2,Functional,Both,Not Run,,
+KK-019,Onboarding,Login,Login with Shop ID,Shop ID copied from Settings of an existing shop (Postgres mode for another device),"1. Welcome → Login
+2. Paste Shop ID
+3. Tap Login karein",Valid Shop ID,Opens Home with that shop's data,P2,Functional,Postgres,Not Run,,
+KK-020,Onboarding,Login,Invalid Shop ID,On Login screen,"1. Enter random text
+2. Tap Login karein",abc123,"Error ""Shop nahi mila""; stays on Login",P2,Negative,Both,Not Run,,
+KK-021,Home,Dashboard,Home shows sales and alerts,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Open Home,—,"Header with shop name and greeting; Aaj ki bikri ₹0, 0 bills; ""Dhyan dein"" alerts: Maggi · Sirf 6 bache (Order), 4 cheezein expire hongi, ₹4,185 udhaar baaki (8 grahak); ask chips; bottom nav with centre mic",P0,UI,Both,Not Run,,
+KK-022,Home,Alerts,Alert navigation,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,"1. Tap expiry alert
+2. Back to Home, tap udhaar alert
+3. Tap Order on Maggi alert",—,Expiry → Stock tab; udhaar → Udhaar tab; Order → order confirmation sheet for Maggi 2 peti,P1,Functional,Both,Not Run,,
+KK-023,Home,Ask chips,Tap a suggested question,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,"1. Tap chip ""Aaj kitni bikri hui?""",Tap chip,"Answer sheet with sales card; spoken + shown ""Aaj ₹0 ki bikri, 0 bill.""",P1,Functional,Both,Not Run,,
+KK-024,Home,Typed input,Type sheet from Home,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,"1. Tap ""Type karein"" chip
+2. Type a bill
+3. Bhejein","Do kilo atta, ek Parle-G aur aadha litre Amul doodh.","Sheet closes, app opens Naya Bill with 3 lines and ₹148",P0,Functional,Both,Not Run,,
+KK-025,Billing,Add items,ACCEPTANCE step 1: three items in one sentence,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi; On Naya Bill screen,1. Speak or type,"Do kilo atta, ek Parle-G aur aadha litre Amul doodh","Lines: Aashirvaad Atta 1kg 2 kg × ₹55 = ₹110; Parle-G 1 packet × ₹10 = ₹10; Amul Doodh 500ml 500 ml × ₹28 = ₹28; Total ₹148; reply ""3 cheezein, total ₹148. Theek hai?"" spoken and shown",P0,Acceptance,Both,Not Run,,
+KK-026,Billing,Edit quantity,ACCEPTANCE step 2: change a quantity,After step 1,1. Speak or type,Parle-G teen kar do,"Parle-G becomes 3 packet × ₹10 = ₹30, highlighted with ""Badla gaya""; Total ₹168; reply speaks only the changed line: ""Parle-G 3 packet. Naya total ₹168.""",P0,Acceptance,Both,Not Run,,
+KK-027,Billing,Udhaar,ACCEPTANCE step 3: credit to Sharma ji,After step 2,"1. Speak or type
+2. Check sheet
+3. Say ""Haan"" or tap Haan, likh do",Sharma ji ke khate mein likh do → Haan,"Sheet ""Udhaar confirm karein"": Pehle baaki ₹450, Is bill ka udhaar + ₹168, Ab kul baaki ₹618; reply ""Sharma ji ke khate mein ₹168 jodun? Ab kul baaki ₹618 hoga."" After Haan: bill saved ₹168, reply ""Sharma ji ke khate mein 168 jud gaye. Ab kul baaki 618 rupaye.""; Stock: atta 40→38, Parle-G 120→117, doodh 15→14",P0,Acceptance,Both,Not Run,,
+KK-028,Billing,Devanagari,Hindi script transcript (Chrome hi-IN),Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi; On Naya Bill screen,1. Type or speak in Hindi,"दो किलो आटा, एक पारले जी और आधा लीटर अमूल दूध",Same 3 lines and Total ₹148,P0,Functional,Both,Not Run,,
+KK-029,Billing,Item splitting,"Items without commas or ""aur""",On Naya Bill screen,1. Type,do kilo cheeni ek dal teen maggi,"3 lines: Sugar 1kg 2 kg, Toor Dal 1kg 1 kg, Maggi 3 packet",P1,Functional,Both,Not Run,,
+KK-030,Billing,Units,Fractions and dozens,On Naya Bill screen,1. Type each separately,dedh kilo dal | aadha kilo cheeni | ek darjan ande,Toor Dal 1.5 kg = ₹240; Sugar 500 gram = ₹23; Eggs 12 packet = ₹84,P1,Functional,Both,Not Run,,
+KK-031,Billing,Units,Verb tails ignored,On Naya Bill screen,1. Type,2 kilo cheeni de do,"Sugar 1kg 2 kg = ₹92 (the ""do"" in ""de do"" is not read as 2)",P2,Functional,Both,Not Run,,
+KK-032,Billing,Same item twice,Repeated item adds quantity,On Naya Bill screen,"1. Type ""ek Parle-G""
+2. Type ""do Parle-G""",ek Parle-G → do Parle-G,Single Parle-G line with 3 packet (not two lines),P2,Functional,Both,Not Run,,
+KK-033,Billing,Correction,Correct the last item,On Naya Bill screen with Parle-G 3 packet as last line,1. Type,"nahi, do packet","Last line becomes 2 packet; reply ""Parle-G 2 packet. Naya total …""",P1,Functional,Both,Not Run,,
+KK-034,Billing,Correction,Self-correction inside the sentence,On Naya Bill screen,1. Type,"teen... nahi, do packet parle g",Parle-G added with 2 packet (final value used),P2,Functional,Both,Not Run,,
+KK-035,Billing,Remove,Remove a line by voice,Bill contains Amul Doodh,1. Type,doodh hata do,"Doodh line removed; reply ""Amul Doodh 500ml hata diya. Naya total ₹…""",P1,Functional,Both,Not Run,,
+KK-036,Billing,Tap controls,Stepper and remove by tap,Bill with items,"1. Tap + on a line
+2. Tap − until qty is 1 (trash icon)
+3. Tap trash",—,+ increases quantity and total; at qty 1 the minus shows a trash icon; tapping it removes the line,P1,Functional,Both,Not Run,,
+KK-037,Billing,Clear,Clear the draft,Bill with items,"1. Tap ""Saaf karein""",—,Draft cleared; empty-state hint shown,P2,Functional,Both,Not Run,,
+KK-038,Billing,Undo draft,Undo the last change,After ACCEPTANCE step 2 (₹168),1. Type,Galat ho gaya,"Bill returns to Parle-G 1 packet, Total ₹148; reply ""Pichla badlav hata diya. Total ₹148.""",P1,Functional,Both,Not Run,,
+KK-039,Billing,Undo draft,"""pichla cancel"" also undoes",After a draft change,1. Type,pichla cancel,"Same as ""Galat ho gaya"": last change undone",P1,Functional,Rules,Not Run,,"KNOWN BUG BUG-01 (rules mode): parsed as ""cancel"" because the short yes/no check runs before UNDO in backend/src/ruleParser.js. Fix: move the UNDO check above the YES/NO checks. Works in LLM mode."
+KK-040,Billing,Missing quantity,Default quantity is highlighted,On Naya Bill screen,1. Type,Maggi,"Maggi added with 1 packet, line marked ""Matra check karein"" (left accent)",P1,Functional,Both,Not Run,,
+KK-041,Billing,Low stock warning,Sale above stock is allowed but flagged,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi; On Naya Bill screen,1. Type,das Maggi,"Maggi 10 packet added, flag ""Stock kam""; reply ends with ""Maggi ka stock sirf 6 hai.""",P1,Functional,Both,Not Run,,BUG-01 fixed: the UNDO check now runs before YES/NO, so "pichla cancel" returns undo.
+KK-042,Billing,Ambiguous product,Misheard product asks which one,On Naya Bill screen,"1. Type
+2. Answer by voice ""Monaco"" (or tap)",ek pearl,"Sheet ""Kaunsa?"" with Parle-G and Parle Monaco buttons; reply ""Parle-G ya Parle Monaco?"". Answer ""Monaco"" adds Parle Monaco",P0,Functional,Both,Not Run,,
+KK-043,Billing,Unknown product,Product not in list asks price,On Naya Bill screen,"1. Type
+2. Say ""bees rupaye"" or type 20 and tap Jodein",ek kurkure → 20,"Reply ""Yeh product list mein nahi hai. Price bolein to jod doon?""; price sheet; after price: line ""Kurkure"" ₹20 added (no stock tracking)",P1,Functional,Both,Not Run,,
+KK-044,Billing,Unclear speech,Noise or gibberish is not guessed,On Naya Bill screen with some lines,1. Type,kuch bhi random,"LLM mode: reply ""Samajh nahi aaya, phir se bolein?"" (or ""Doosri cheez samajh nahi aayi…"" if part was understood); existing lines kept",P1,Negative,LLM,Not Run,,Rules mode currently treats unknown words as an unknown product and asks for a price.
+KK-045,Billing,Payment,Cash payment,On Naya Bill screen with items,"1. Type ""Cash"" (or tap Cash tile)",Cash,"Bill saved immediately; reply ""Bill save. ₹X cash mein.""; saved card shows CASH; stock reduced; Home sales updated",P0,Functional,Both,Not Run,,
+KK-046,Billing,Payment,UPI payment,On Naya Bill screen with items,"1. Type ""UPI"" (or tap UPI tile)",UPI,"Bill saved; reply ""Bill save. ₹X UPI mein.""; counted under UPI on Home",P0,Functional,Both,Not Run,,
+KK-047,Billing,Payment,Payment on an empty bill,On Naya Bill screen with no lines,1. Type,Cash,"Nothing saved; reply ""Bill khaali hai. Pehle saaman boliye.""",P1,Negative,Both,Not Run,,
+KK-048,Billing,WhatsApp bill,Send bill to customer after udhaar,After ACCEPTANCE step 3,"1. Tap ""WhatsApp par bill bhejein""",—,"Opens wa.me/919876500001 with bill text (items, Total ₹168, Kul baaki ₹618)",P1,Integration,Both,Not Run,,
+KK-049,Billing,New bill,Start next bill,Saved card shown,"1. Tap ""Naya bill""",—,"Empty draft, transcript reset",P2,Functional,Both,Not Run,,
+KK-050,Udhaar,Confirm,"Reject credit with ""Nahi""",Credit confirmation sheet open,"1. Say ""Nahi"" or tap Nahi",Nahi,"Sheet closes, nothing saved, balance unchanged; reply ""Theek hai, rehne diya.""",P0,Negative,Both,Not Run,,
+KK-051,Udhaar,Confirm,Change customer from the sheet,Credit confirmation sheet open,"1. Tap ""Badlein""
+2. Pick Verma ji",—,"Customer list sheet ""Kis ke khate mein?"" (sorted by balance); new confirmation for Verma ji with his balances",P2,Functional,Both,Not Run,,
+KK-052,Udhaar,Udhaar tile,Credit via tap without naming a customer,On Naya Bill screen with items,1. Tap Udhaar tile,—,"Sheet ""Kis ke khate mein?""; reply ""Kis ke khate mein likhun?""; picking a customer opens the confirmation",P1,Functional,Both,Not Run,,
+KK-053,Udhaar,Ambiguous customer,Two customers with the same name,On Naya Bill screen with items,"1. Type
+2. Answer ""Ramesh""",Gupta ji ke khate mein likh do,"Reply ""Gupta Ji naam ke 2 customer hain: Gupta ji (Ramesh) aur Gupta ji (Suresh). Kaun?""; ""Ramesh"" opens confirmation for Gupta ji (Ramesh) ₹620 → ₹620 + bill",P0,Functional,Both,Not Run,,
+KK-054,Udhaar,New customer,Unknown customer offered to add,On Naya Bill screen with items,"1. Type
+2. Say ""Haan""
+3. Confirm credit",Ramu ke khate mein likh do → Haan → Haan,"Reply ""Ramu list mein nahi hain. Naya customer jodun?""; after Haan: ""Ramu jud gaye."" then credit confirmation with Pehle baaki ₹0",P1,Functional,Both,Not Run,,
+KK-055,Udhaar,Udhaar tab,Balances list and reminder link,Some customers owe money,"1. Open Udhaar tab
+2. Tap WhatsApp icon on a customer",—,"Total due in header; customers sorted by balance; ""Koi baaki nahi"" for zero; WhatsApp opens with ""Namaste <name>, <shop> mein aapke ₹X baaki hain…""",P1,Functional,Both,Not Run,,
+KK-056,Udhaar,Reminders,Remind customers above ₹500,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,"1. Type
+2. Check sheet
+3. Say ""Haan""","Jinka 500 se zyada baaki hai, unko yaad dilao","Sheet ""Yaad dilayein?"" listing Reddy garu ₹1,200, Verma ji ₹880, Gupta ji (Ramesh) ₹620, Meena didi ₹540 + message preview; reply ""4 grahakon ka ₹500 se zyada baaki hai. Sabko yaad dilaun?"". After Haan: list with one WhatsApp button per customer; ""4 reminder taiyaar…"". Nothing is sent before Haan",P0,Functional,Both,Not Run,,
+KK-057,Udhaar,Reminders,No one above threshold,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Type,Jinka 5000 se zyada baaki hai unko yaad dilao,"Reply ""Kisi ka ₹5,000 se zyada baaki nahi hai.""",P2,Negative,Both,Not Run,,
+KK-058,Udhaar,Balance query,Ask one customer's balance,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Type,Sharma ji ka kitna baaki hai?,"Answer card with Sharma ji ₹450; reply ""Sharma ji ka ₹450 baaki hai.""",P0,Functional,Both,Not Run,,
+KK-059,Stock,Arrival,Goods received from distributor,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Type,"Distributor se 2 peti Maggi aayi, 1300 rupaye, expiry March","Maggi +96 packets; reply ""Maggi ke 96 packet jud gaye. Ab stock 102.""; purchase cost ₹1,300 and expiry end of March recorded (stock_batches)",P0,Functional,Both,Not Run,,
+KK-060,Stock,Stock tab,Sections and bars,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Open Stock tab,—,"Kam stock (Maggi with Order), Expire hone wala (Amul Doodh, Bread, Amul Dahi, Amul Paneer with dates), Saara saaman with bars",P1,UI,Both,Not Run,,
+KK-061,Stock,Low stock query,What is running out,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Type,Kya khatam ho raha hai?,Answer card with Maggi 6 bache; reply lists low items (Maggi),P0,Functional,Both,Not Run,,
+KK-062,Stock,Expiry query,What is expiring,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Type,Kya expire hone wala hai?,"Reply ""4 cheezein 7 din mein expire hongi: Amul Doodh 500ml, Bread, Amul Dahi 400g. Pehle inhe bechein.""; card with dates",P0,Functional,Both,Not Run,,
+KK-063,Stock,Reorder,Prompt after a bill drops stock below reorder level,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,"1. Bill ""ek Maggi""
+2. Pay Cash",ek Maggi → Cash,"After save, order sheet opens; reply ""Maggi sirf 5 bache hain. Distributor ko 2 peti ka order bhejun?""",P0,Functional,Both,Not Run,,
+KK-064,Stock,Reorder,Confirm order opens WhatsApp,Order sheet open,"1. Say ""Haan, bhej do"" (or tap)","Haan, bhej do","WhatsApp to Shree Ganesh Traders (9800000001) with ""Namaste, Sharma General Store ke liye Maggi — 2 peti bhej dijiye. Dhanyavaad.""; reply ""Order WhatsApp par taiyaar hai."" If the popup is blocked, a ""WhatsApp kholein"" button is shown",P0,Integration,Both,Not Run,,
+KK-065,Stock,Reorder,Decline order,Order sheet open,"1. Say ""Nahi""",Nahi,"Sheet closes; no WhatsApp; reply ""Theek hai, rehne diya.""",P1,Negative,Both,Not Run,,
+KK-066,Stock,Reorder,Ask to order by voice,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Type,Maggi ka order bhejo,"Order sheet for Maggi 2 peti, Shree Ganesh Traders",P2,Functional,Both,Not Run,,
+KK-067,Insights,Sales,Today's sales after bills,ACCEPTANCE flow done + one cash bill,1. Type,Aaj kitni bikri hui?,"Answer card with total and Cash / UPI / Udhaar split matching saved bills; reply ""Aaj ₹X ki bikri, N bill.""",P0,Functional,Both,Not Run,,
+KK-068,Insights,Top items,Best sellers this week,Some bills saved,1. Type,Is hafte sabse zyada kya bika?,"Card with top items by amount; reply ""Is hafte sabse zyada: …""",P2,Functional,Both,Not Run,,
+KK-069,Insights,Bills tab,Today's bills list,Bills saved today,1. Open Bills tab,—,"Bills with items, time, payment (CASH / UPI / Udhaar: name) and totals; header total matches Home",P1,UI,Both,Not Run,,
+KK-070,Undo,Saved bill,Undo the last saved credit bill,ACCEPTANCE flow done (Sharma ji ₹618),"1. Bills tab → ""Pichla cancel karein"" (or say ""Galat ho gaya"" with an empty draft)
+2. Say ""Haan""",Galat ho gaya → Haan,"Sheet ""Cancel karein?"" with ""₹168 ka bill (Sharma ji)""; after Haan: reply ""₹168 ka bill (Sharma ji) cancel ho gaya.""; Sharma ji back to ₹450; stock restored (atta 40, Parle-G 120, doodh 15); bill removed from today's list",P0,Functional,Both,Not Run,,
+KK-071,Undo,Stock arrival,Undo the last stock arrival,Maggi arrival just recorded (102),"1. Say ""Galat ho gaya"" with empty draft
+2. Haan",Galat ho gaya → Haan,Maggi stock back to 6; batch removed,P1,Functional,Both,Not Run,,
+KK-072,Undo,Nothing to undo,Undo with no history,Fresh shop (Settings → Demo data reset karein) or new onboarding; UI language Hindi,1. Type,Galat ho gaya,"Reply ""Cancel karne ko kuch nahi hai.""",P2,Negative,Both,Not Run,,
+KK-073,Voice,Mic,"Tap to start, tap to stop","Chrome, mic allowed, Home","1. Tap centre mic
+2. Speak
+3. Tap again",Any bill sentence,Mic shows stop square and pulsing rings while listening; live transcript strip; command processed after stop,P0,Voice,Both,Not Run,,
+KK-074,Voice,Silence,5 seconds of silence stops listening,"Chrome, mic allowed","1. Tap mic
+2. Stay silent 5 s",(silence),Listening stops automatically; previous transcript kept; nothing processed,P1,Voice,Both,Not Run,,
+KK-075,Voice,Spoken replies,Replies are spoken and shown,Device has a Hindi voice,1. Run ACCEPTANCE step 1 by voice,—,Reply shown on screen and spoken in Hindi (Devanagari version); falls back to an Indian-English voice if no Hindi voice is installed,P1,Voice,Both,Not Run,,
+KK-076,Voice,Voice confirm,Answer a confirmation by voice,Credit sheet open,"1. Tap mic
+2. Say ""Haan""",Haan,"Same result as tapping ""Haan, likh do"" (no network call needed for the yes/no)",P0,Voice,Both,Not Run,,
+KK-077,Voice,Interrupt,New command while a question is pending,Order sheet open,1. Type a different command,Aaj kitni bikri hui?,"Pending question dropped, new command handled (sales answer)",P2,Functional,Both,Not Run,,
+KK-078,Voice,"""Haan"" alone",Yes with nothing pending,No sheet open,1. Type,Haan,"Reply ""Samajh nahi aaya, phir se bolein?""; nothing saved",P2,Negative,Both,Not Run,,
+KK-079,Voice,Mixed language,Hinglish with English words,On Naya Bill screen,1. Speak or type,two packet Maggi aur ek Lays chips,Maggi 2 packet + Lays Chips 1 packet,P2,Functional,Both,Not Run,,
+KK-080,Voice,Unsupported browser,Browser without speech recognition,Firefox (or mic blocked at OS level),1. Tap the centre mic,—,"Toast ""Is browser mein mic nahi chalega — type karein. (Chrome best hai)"" and the typing sheet opens",P1,Compatibility,Both,Not Run,,
+KK-081,Voice,Server STT,Sarvam speech-to-text path,SARVAM_API_KEY set; /api/config stt = sarvam,"1. Tap mic, speak, tap again","Do kilo atta, ek Parle-G",Audio sent to /api/stt; transcript returned and processed. Verify accepted audio format if Sarvam rejects webm,P2,Integration,LLM,Not Run,,
+KK-082,Settings,Language,Switch UI to English,Home,1. Settings → Bhasha → English,—,"UI and replies switch to English (""Today's sales"", ""3 items, total ₹148. Okay?""); speech recognition uses en-IN",P1,Functional,Both,Not Run,,
+KK-083,Settings,Language,Speech locale follows language,Settings,1. Select Tamil,—,Speech recognition uses ta-IN; UI copy falls back to English (known limitation),P3,Functional,Both,Not Run,,
+KK-084,Settings,Spoken replies,Turn off spoken replies,Settings,"1. Untick ""Bolkar jawab""
+2. Make a bill",—,Replies shown on screen but not spoken,P2,Functional,Both,Not Run,,
+KK-085,Settings,Reset,Reset demo data,Bills and changes made,1. Settings → Demo data reset karein,—,"Toast ""Demo data reset ho gaya""; stock, balances, bills back to seed (Sharma ji ₹450, Maggi 6, sales ₹0)",P1,Functional,Both,Not Run,,
+KK-086,Settings,Redo onboarding,Log out to onboarding,Settings,"1. Tap ""Onboarding phir se""",—,Returns to Welcome screen; profile cleared from this device,P2,Functional,Both,Not Run,,
+KK-087,Persistence,Supabase,Data survives a server restart,DATABASE_URL set (/api/config store = postgres); ACCEPTANCE flow done,"1. Restart API
+2. Reload app
+3. Ask Sharma ji's balance",Sharma ji ka kitna baaki hai?,Sharma ji ₹618 (persisted); today's bill still listed,P0,Integration,Postgres,Not Run,,
+KK-088,Persistence,Memory store,Demo server restart recreates the shop,No DATABASE_URL (memory store),"1. Restart API
+2. Reload app",—,App silently recreates the shop from the saved profile and keeps working (demo data is fresh),P2,Resilience,Memory,Not Run,,
+KK-089,Persistence,Network,Network failure while interpreting,Stop the API,1. Type a command,ek Maggi,"Reply ""Network mein dikkat. Phir se koshish karein."" + error toast; draft unchanged",P1,Negative,Both,Not Run,,
+KK-090,Persistence,LLM fallback,LLM error falls back to rules,Invalid LLM_API_KEY set,1. Run ACCEPTANCE flow,ACCEPTANCE utterances,"Flow still works; server log shows ""[interpret] LLM failed, falling back to rules""",P1,Resilience,LLM,Not Run,,
+KK-091,Persistence,LLM mode,Acceptance flow through the LLM,Valid LLM_API_KEY; /api/config llm = provider:model,1. Run ACCEPTANCE steps 1–3,ACCEPTANCE utterances,"₹148 → ₹168 → ₹618; same stock changes; interpret responses have source ""llm""",P0,Acceptance,LLM,Not Run,,
+KK-092,API,Auth header,Missing or unknown shop,API running,"1. GET /api/snapshot without x-shop-id
+2. With x-shop-id: bad",—,"404 {""error"":""Shop not found"",""code"":""shop_not_found""}",P1,API,Both,Not Run,,
+KK-093,API,Validation,Empty bill rejected,Valid shop,"1. POST /api/bills {""lines"":[],""payment"":""cash""}",—,"400 ""lines: Array must contain at least 1 element(s)""",P1,API,Both,Not Run,,
+KK-094,API,Validation,Credit without customer rejected,Valid shop,"1. POST /api/bills with payment ""credit"" and no customerId",—,"400 ""Customer required for udhaar""",P1,API,Both,Not Run,,
+KK-095,API,Re-pricing,Server ignores client prices,Valid shop,"1. POST /api/bills {""lines"":[{""productId"":<Parle-G id>,""qty"":3,""price"":1}],""payment"":""cash""}",—,"Saved total is ₹30 (catalogue price ₹10 × 3), not ₹3",P0,Security,Both,Not Run,,
+KK-096,API,Interpret,Interpret returns resolved actions,Valid shop,"1. POST /api/interpret {""transcript"":""Parle-G teen kar do"",""draft"":[{""productId"":<Parle-G id>,""qty"":1}]}",—,"actions[0] = {""type"":""edit_item"",""productId"":<Parle-G id>,""qty"":3}",P1,API,Both,Not Run,,
+KK-097,API,Secrets,No keys in the frontend bundle,npm run build done,1. Search frontend/dist for LLM_API_KEY / DATABASE_URL values,—,No secrets present; browser only calls /api/*,P0,Security,Both,Not Run,,
+KK-098,PWA,Install,Add to Home screen,"Deployed HTTPS URL, Android Chrome","1. Menu → Add to Home screen
+2. Open from icon",—,Opens standalone with blue theme colour and Kaho Kirana icon,P1,Compatibility,Both,Not Run,,
+KK-099,PWA,Offline shell,App shell opens offline,Visited once on production build,"1. Turn off network
+2. Open app",—,App shell loads from service worker; commands show the network error message,P3,Compatibility,Both,Not Run,,
+KK-100,UX,Accessibility,Touch targets and contrast,Any screen on a 360 px phone,1. Inspect buttons and text,—,"Primary buttons 56 px tall, touch targets ≥ 44 px, body text ≥ 12.5 px, mic always bottom-centre and reachable with one thumb",P2,Accessibility,Both,Not Run,,
+KK-101,UX,Layout,Small and large phones,360×800 and 430×932 viewports,1. Walk through onboarding and billing,—,No clipped text or overlapping controls; voice dock fully visible,P2,UI,Both,Not Run,,
+KK-102,Deploy,Render,Blueprint deploy,Repo on GitHub; Render account,"1. New → Blueprint
+2. Set DATABASE_URL, LLM_API_KEY
+3. Deploy",—,"Build ""npm run build"" succeeds; /api/health OK on the Render URL; app loads over HTTPS",P0,Deployment,Both,Not Run,,
+KK-103,Deploy,Render,Voice acceptance on the deployed URL,"Deployed, Android Chrome",1. Run ACCEPTANCE steps 1–3 by voice,ACCEPTANCE utterances,₹168 bill and Sharma ji ₹618 by voice; no console errors,P0,Acceptance,LLM,Not Run,,
+
+KK-104,AI,LLM fallback,Mistral answers when the primary LLM fails,backend/.env has a bad LLM_API_KEY and a valid MISTRAL_API_KEY,"1. Restart the API
+2. Say the ACCEPTANCE step-1 line","Do kilo atta, ek Parle-G aur aadha litre Amul doodh","Bill builds with 3 lines and ₹148; /api/interpret source = llm:mistral; log shows ""groq failed (HTTP 401) → mistral ok""",P0,Fallback,LLM,Not Run,,Keys are never logged
+KK-105,AI,LLM fallback,Rules answer when both LLMs fail,LLM_API_KEY and MISTRAL_API_KEY both blank or invalid,"1. Restart the API
+2. Say the ACCEPTANCE step-1 line","Do kilo atta, ek Parle-G aur aadha litre Amul doodh",Bill still builds with 3 lines and ₹148; source = rules; no error shown to the shopkeeper,P0,Fallback,Rules,Not Run,,Final fallback must stay intact
+KK-106,API,Config,/api/config shows the chains and no keys,npm run dev:api running with all keys set,"1. GET /api/config
+2. Inspect the JSON",—,"llm = ""groq:… → mistral:… → rules"", stt = ""deepgram"", tts = ""cartesia""; no key value appears anywhere in the response",P0,API,Both,Not Run,,Names only
+KK-107,Voice,Deepgram STT,Hinglish voice bill via Deepgram,DEEPGRAM_API_KEY set; KB-001 onboarding done; Chrome with mic,"1. Tap the mic
+2. Say the step-1 utterance
+3. Tap the total","Do kilo atta, ek Parle-G aur aadha litre Amul doodh",Deepgram transcribes (Hindi or Latin script); bill shows 3 lines and ₹148; /api/config.stt = deepgram,P0,Voice,LLM,Not Run,,Keyterm prompting boosts Parle-G / Aashirvaad
+KK-108,Voice,STT fallback,Deepgram failure falls back to browser speech,DEEPGRAM_API_KEY blanked or invalid; Chrome with mic,"1. Tap the mic
+2. Say the step-1 utterance","Do kilo atta, ek Parle-G aur aadha litre Amul doodh",A toast says the server could not hear; the next mic tap uses browser Web Speech and still produces ₹148,P1,Fallback,Both,Not Run,,Never leaves the user stuck
+KK-109,Voice,Cartesia TTS,Cartesia speaks the reply in the female Hindi voice,CARTESIA_API_KEY set; /api/config.tts = cartesia,"1. Build the step-1 bill
+2. Listen to the reply","3 cheezein, total ₹148. Theek hai?",A warm female Hindi voice speaks the reply (Meera); the browser speechSynthesis voice is not used,P0,Voice,Both,Not Run,,Meera · a81fccdc-5595-4dfc-ae76-4de6a515b8a2
+KK-110,Voice,TTS fallback,Cartesia failure falls back to speechSynthesis,CARTESIA_API_KEY blanked; voice replies on,"1. Build the step-1 bill
+2. Listen to the reply","3 cheezein, total ₹148. Theek hai?","Reply is still spoken, by the device voice; no error is shown and the bill is unaffected",P1,Fallback,Both,Not Run,,Also covers a Cartesia reply slower than 2.5 s
+KK-111,Voice,TTS control,TTS stops when the mic starts,Cartesia voice speaking a long reply,1. Tap the mic while the reply is playing,—,Audio stops immediately; the recording does not contain the app voice,P0,Functional,Both,Not Run,,Mic must not hear the app
+KK-112,Voice,TTS control,Spoken replies off = no TTS calls,Settings → Bolkar jawab turned off,"1. Build a bill
+2. Watch the network tab","Do kilo atta, ek Parle-G",No /api/tts request is made and nothing is spoken; the bill and the on-screen reply still work,P1,Functional,Both,Not Run,,Saves Cartesia cost
+KK-113,API,Voice limits,STT and TTS rate limits work,A valid shop id,"1. Send 21 /api/stt requests within a minute
+2. Send 61 /api/tts requests within a minute",—,Requests beyond the limit return 429 with code rate_limited and a Retry-After header; normal use is unaffected,P1,API,Both,Not Run,,"20/min STT, 60/min TTS per shop"
+KK-114,API,TTS cache,Repeated reply is served from cache,CARTESIA_API_KEY set,"1. POST /api/tts with ""Theek hai, rehne diya.""
+2. POST the same body again","Theek hai, rehne diya.",The second response returns identical audio bytes without a new Cartesia call (server log has no second [tts] error and the response is immediate),P2,API,Both,Not Run,,LRU keeps the last 200 replies

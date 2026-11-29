@@ -1,133 +1,238 @@
-# Kaho Kirana — “Bolo aur dukaan chal padi”
+<div align="center">
 
-Voice-first billing, stock and udhaar (credit) assistant for Indian kirana shops. Mobile-first PWA.
+<img src="docs/images/banner.png" alt="Kaho Kirana — Bolo aur dukaan chal padi" width="100%" />
 
-- **Frontend:** React + Vite PWA (`frontend/`), monochromatic blue design matching the Penpot file
-- **Backend:** Node + Express (`backend/`), serves the API **and** the built PWA from one service
-- **Database:** Supabase Postgres (or an in-memory demo store when `DATABASE_URL` is empty)
-- **Voice pipeline:** speech-to-text (browser Web Speech API, optional Sarvam) → LLM returns **JSON actions only** → **all money/stock math in code** → text-to-speech reply
+# Kaho Kirana
 
-```
-Phone (PWA) ──► Express /api/interpret ──► LLM (or offline rule parser) ──► resolver (fuzzy match + units)
-     ▲                                                                            │
-     └──── spoken + on-screen reply ◄── draft bill / confirmations ◄─────────────┘
-                     every money action (udhaar, order, reminder) needs "Haan" or a tap
-```
+**Bolo aur dukaan chal padi.** Voice-first billing, stock and udhaar (credit) assistant for India’s kirana shops.
 
-## Run locally (2 terminals)
+![Node](https://img.shields.io/badge/Node-20%2B-1A4F8B?style=flat-square)
+![React](https://img.shields.io/badge/React-18-3D8FD6?style=flat-square)
+![PWA](https://img.shields.io/badge/PWA-installable-4AA3EC?style=flat-square)
+![Postgres](https://img.shields.io/badge/Supabase-Postgres-123A6B?style=flat-square)
+![Deploy](https://img.shields.io/badge/Deploy-Render-0B2545?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-21%20passing-3D8FD6?style=flat-square)
+
+[Why](#why) · [Demo](#demo) · [Features](#features) · [Quick start](#quick-start) · [Deploy](#deploy-on-render--supabase) · [Testing](#testing) · [Architecture](#architecture) · [API](#api)
+
+</div>
+
+---
+
+## Why
+
+A kirana owner usually runs the counter alone: weighing, taking UPI, answering the phone and serving several customers at once. Udhaar is written in a notebook only the owner can read, stock runs out without warning, and expired goods are noticed when a customer complains. Billing apps assume **two free hands and comfortable English**, so they are not adopted.
+
+**Kaho Kirana works by voice, in the way shopkeepers already talk.** Say “Do kilo atta, ek Parle-G aur aadha litre Amul doodh” while serving, and the bill builds itself, adds the total and reads it back. Credit, stock, reorders and reminders work the same way, and nothing involving money is saved until the shopkeeper says **“Haan”**.
+
+## Demo
+
+<div align="center">
+<img src="docs/images/demo-billing.gif" alt="Voice billing demo: bill builds as the shopkeeper speaks, then a correction" width="800" />
+<br/><sub>Voice billing from the product film: three items spoken → ₹148 → “Parle-G teen kar do” → ₹168</sub>
+</div>
+
+## Features
+
+<img src="docs/images/billing.png" alt="Voice billing flow: bill, correction, udhaar confirmation, saved" width="100%" />
+
+| | |
+|---|---|
+| 🎙 **Voice billing** | Hinglish, Hindi in Devanagari, local units (kilo, pav, aadha, dedh, dhai, peti, darjan), several items in one sentence |
+| ✏️ **Corrections** | “Parle-G teen kar do”, “nahi, do packet”, “doodh hata do”, “galat ho gaya” (undo) |
+| 💸 **Safe udhaar** | Confirmation sheet shows previous due → this bill → new due; saved only after “Haan” or a tap |
+| 📦 **Stock** | “2 peti Maggi aayi, 1300 rupaye, expiry March” → +96 packs; low-stock and expiry alerts |
+| 🔁 **Reorder** | Prompts when an item drops below its reorder level; WhatsApp order goes only after “Haan, bhej do” |
+| 📊 **Questions** | “Aaj kitni bikri hui?”, “Kya khatam ho raha hai?”, “Sharma ji ka kitna baaki hai?”, “Kya expire hone wala hai?” |
+| 💬 **Reminders** | “Jinka 500 se zyada baaki hai, unko yaad dilao” → polite WhatsApp reminders after confirmation |
+| 🛟 **Never guesses** | Ambiguous product or customer → big buttons; unknown product → asks the price; low confidence → asks again |
+| ⌨️ **Typed fallback** | Every flow works without a mic (mic denied, unsupported browser, noisy shop) |
+| 🌐 **11 languages** | Hindi, English, Marathi, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi, Odia |
+
+### Onboarding
+
+<img src="docs/images/onboarding.png" alt="Onboarding: welcome, language, shop details, mic permission, first voice try" width="100%" />
+
+### Ambiguity handling
+
+<img src="docs/images/smart.png" alt="Ambiguous product, unknown product, ambiguous customer, reorder confirmation" width="100%" />
+
+### Insights and udhaar
+
+<img src="docs/images/insights.png" alt="Sales answer, reminder confirmation, WhatsApp reminders, udhaar tab" width="100%" />
+
+### Core screens
+
+<img src="docs/images/screens.png" alt="Home, stock, bills and settings screens" width="100%" />
+
+## Quick start
+
+> Requires **Node 20+**. Use **Chrome** (desktop or Android) for the best Web Speech support. The mic works on `localhost` or HTTPS only.
 
 ```bash
+git clone https://github.com/sam1dh/Kaho-Kirana.git
+cd kaho-kirana
 npm run install:all
-cp backend/.env.example backend/.env      # works with everything empty (rules + memory store)
-npm run dev:api                           # http://localhost:8787
-npm run dev:web                           # http://localhost:5173  (proxies /api)
-npm test                                  # backend tests incl. the spec's acceptance test
+cp backend/.env.example backend/.env    # works with everything empty
+
+npm run dev:api     # terminal 1 → http://localhost:8787
+npm run dev:web     # terminal 2 → http://localhost:5173
+npm test            # backend tests, including the spec acceptance test
 ```
 
-Open http://localhost:5173 in **Chrome** (best Web Speech support). Use the typed box to test every flow without a mic.
+With an empty `.env`, the app uses the **built-in Hinglish rule parser** and an **in-memory store**, which is enough to run the full demo without any keys.
 
-## Run with Docker (one command, works on a fresh clone)
+### Run with Docker (one command)
 
 ```bash
 docker compose up --build
 ```
 
-Open **http://localhost:8787** — the image builds the PWA and serves the API **and** the app on a
-single port, exactly like the Render production service. Health check: `curl localhost:8787/api/health`.
+Open **http://localhost:8787** — the image builds the PWA and serves the API **and** the app on a single port,
+exactly like the Render production service. Health check: `curl localhost:8787/api/health`.
 
-**No configuration is needed.** With no LLM key the built-in Hinglish rule parser answers, and with no
-`DATABASE_URL` the in-memory demo store is used (data resets when the container stops). To run with the
-real LLM, Postgres and Sarvam, create `backend/.env` from the template — compose picks it up automatically:
+No configuration is needed: with no LLM key the rule parser answers, and with no `DATABASE_URL` the in-memory
+demo store is used (data resets when the container stops). To use the real providers, create `backend/.env` from
+the template — compose picks it up at runtime (secrets are never baked into the image):
 
 ```bash
-cp backend/.env.example backend/.env   # optional: fill in the keys below, then
-docker compose up --build              # restart so the container reads them
-curl localhost:8787/api/config         # shows which LLM / STT / store is live
+cp backend/.env.example backend/.env   # fill in the keys you have, then
+docker compose up --build
+curl localhost:8787/api/config         # shows which LLM / STT / TTS / store is live
 ```
 
-Secrets never enter the image: `.dockerignore` excludes every `.env`, so keys are injected at runtime only.
-`docker compose down` stops the stack.
+### Environment variables (`backend/.env`)
 
-## Environment variables (`backend/.env`)
-
-| Var | Needed? | What |
+| Variable | Required | Purpose |
 |---|---|---|
-| `LLM_API_KEY` | Recommended | Anthropic / OpenAI / Gemini key. Empty → built-in Hinglish rule parser (covers the demo script). |
-| `LLM_PROVIDER` | With key | `anthropic` (default) \| `openai` \| `gemini` \| `groq` |
-| `LLM_MODEL` | Optional | Defaults: `claude-haiku-5-5`, `gpt-4.1-mini`, `gemini-2.5-flash`, `openai/gpt-oss-120b` (Groq) — verify the current model name with your provider |
-| `DATABASE_URL` | For persistence | Supabase → Project Settings → Database → Connection string → **Session pooler**. Schema auto-applies on boot (`backend/db/schema.sql`). |
-| `SARVAM_API_KEY` | Optional | Server-side STT for Hinglish in noise. Frontend switches to MediaRecorder → `/api/stt` automatically. |
-| `SHOP_TZ_OFFSET_MIN` | Optional | 330 (IST) for “aaj ki bikri”. |
+| `LLM_API_KEY` | Recommended | Primary LLM key (Anthropic, OpenAI, Gemini or Groq). Empty → Mistral, then the offline rule parser |
+| `LLM_PROVIDER` | With a key | `anthropic` (default), `openai`, `gemini` or `groq` |
+| `LLM_MODEL` | Optional | Override the default model name for your provider |
+| `MISTRAL_API_KEY` | Recommended | Fallback LLM, tried automatically when the primary fails, times out or returns invalid JSON |
+| `MISTRAL_MODEL` | Optional | Defaults to `mistral-small-latest` |
+| `DEEPGRAM_API_KEY` | Recommended | Primary speech-to-text (Nova-3, `language=multi` for Hinglish) |
+| `DEEPGRAM_MODEL` | Optional | Defaults to `nova-3` |
+| `DEEPGRAM_LANGUAGE` | Optional | Defaults to `multi` (code-switching). Hindi/English shops use it |
+| `SARVAM_API_KEY` | Optional | STT fallback when Deepgram fails or the language is unsupported |
+| `CARTESIA_API_KEY` | Recommended | Text-to-speech with a female Hindi voice |
+| `CARTESIA_MODEL` | Optional | Defaults to `sonic-3.5` |
+| `CARTESIA_VERSION` | Optional | `Cartesia-Version` header; defaults to `2026-08-14` |
+| `CARTESIA_VOICE_ID` | Optional | Defaults to Meera, a warm female Hindi voice (`a81fccdc-5595-4dfc-ae76-4de6a515b8a2`) |
+| `DATABASE_URL` | For persistence | Supabase → Project Settings → Database → **Session pooler** connection string. Schema applies automatically on boot |
+| `SHOP_TZ_OFFSET_MIN` | Optional | Defaults to `330` (IST) for “aaj ki bikri” |
 
-Keys live **only** on the server. The browser never talks to Supabase or the LLM directly.
+Keys stay on the server. The browser never talks to the LLM, Deepgram, Cartesia or Supabase directly.
 
-**Groq (recommended for the demo):** create a key at <https://console.groq.com/keys>, then set
-`LLM_PROVIDER=groq` and `LLM_API_KEY=gsk_…`. The default model is `openai/gpt-oss-120b`
-(JSON mode supported). Override with `LLM_MODEL` if your Groq account exposes a different model.
+### Voice & AI providers
 
-## Deploy on Render (single web service)
+Every stage has a fallback, so a missing or failing key never breaks billing:
 
-Step-by-step: [`docs/DEPLOY.md`](docs/DEPLOY.md). Phone voice checks: [`docs/VOICE_QA.md`](docs/VOICE_QA.md).
+| Stage | Chain |
+|---|---|
+| **LLM** (understanding) | `LLM_PROVIDER` → **Mistral** → offline rule parser |
+| **Speech-to-text** | **Deepgram** Nova-3 → Sarvam → browser Web Speech |
+| **Text-to-speech** | **Cartesia** (female Hindi voice, Meera) → browser `speechSynthesis` |
 
-1. Push this repo to GitHub.
-2. Render → **New → Blueprint** → select the repo (uses `render.yaml`), or New → Web Service with
-   build `npm run build`, start `npm start`, health check `/api/health`, Node 22.
-3. Set `LLM_API_KEY`, `DATABASE_URL` (Supabase Session pooler URL) in the Render dashboard.
-4. Open the Render URL on your phone in Chrome → “Add to Home screen”.
+Each LLM gets 8 seconds; a timeout, `429`/`5xx`, network error or invalid JSON moves to the next one, and
+`/api/interpret` reports which answered (`llm:groq`, `llm:mistral` or `rules`). `/api/config` lists the active
+provider names only — never keys. Spoken replies are cached on the server (last 200) and in the browser, and the
+mic stops playback the moment it starts so the app never hears itself. Settings → **Bolkar jawab** turns TTS off
+completely.
 
-Free Render instances sleep after 15 min idle (≈1 min cold start). Use a paid instance for real shops.
+## Deploy on Render + Supabase
 
-## Demo script (spec acceptance test)
+1. **Supabase:** create a project (Mumbai region) and copy the *Session pooler* connection string.
+2. **Render:** New → **Blueprint** → select this repo (uses [`render.yaml`](render.yaml)). One web service serves both the API and the PWA.
+3. In the Render dashboard set `DATABASE_URL`, `LLM_API_KEY` and `LLM_PROVIDER`.
+4. Open the Render URL on an Android phone in Chrome → **Add to Home screen**.
 
-1. “Do kilo atta, ek Parle-G aur aadha litre Amul doodh” → 3 lines, **₹148**
-2. “Parle-G teen kar do” → **₹168**
-3. “Sharma ji ke khate mein likh do” → confirmation sheet ₹450 → **₹618** → “Haan”
-4. “Distributor se 2 peti Maggi aayi, 1300 rupaye, expiry March” → +96, stock 102
-5. “Sharma ji ne 200 diye” → confirmation sheet → balance **₹418** → “Haan”
-6. “Aaj kitni bikri hui?” · “Kya khatam ho raha hai?” · “Kya expire hone wala hai?” · “Sharma ji ka kitna baaki hai?”
-7. “Jinka 500 se zyada baaki hai, unko yaad dilao” → confirm → WhatsApp links
-8. “Galat ho gaya” → undo (draft change, or last saved bill/payment after confirmation)
+> Free Render instances sleep after 15 minutes of inactivity (about a 1-minute cold start). Use a paid instance for real shops.
 
-Also handled: “nahi, do packet” (correct last item), “doodh hata do”, misheard “Pearl” → “Parle-G ya Parle Monaco?”, “Gupta ji” → Ramesh/Suresh, unknown product → asks price, unknown customer → offers to add, low stock warning, reorder prompt after a bill drops an item below its reorder level, and the **Jama** button on Udhaar for tap-only payment entry.
+## Testing
+
+**Automated (backend):** `npm test` runs 21 tests, including the spec’s acceptance test and the provider-fallback chain:
+
+| Step | Utterance | Expected |
+|---|---|---|
+| 1 | “Do kilo atta, ek Parle-G aur aadha litre Amul doodh” | 3 lines, **₹148** |
+| 2 | “Parle-G teen kar do” | **₹168** |
+| 3 | “Sharma ji ke khate mein likh do” → “Haan” | Sharma ji **₹450 → ₹618**; stock atta 40→38, Parle-G 120→117, doodh 15→14 |
+
+**Manual end-to-end:** [`docs/testing/kaho-kirana-e2e-test-cases.csv`](docs/testing/kaho-kirana-e2e-test-cases.csv) has the full workflow (onboarding, billing, udhaar, stock, queries, reminders, undo, edge cases, API, PWA and deployment) with steps, inputs and the exact expected replies. Each case can be run by voice or with the typed box.
+
+## Architecture
+
+<img src="docs/images/architecture.png" alt="Architecture: phone → interpret → LLM or rules → resolver → app state → service → Postgres" width="100%" />
+
+> The diagram shows the core flow. Each AI stage is a chain: LLM (`primary → Mistral → rules`), speech-to-text
+> (`Deepgram → Sarvam → browser`) and text-to-speech (`Cartesia → browser`), so any single provider can fail
+> without stopping the bill.
+
+**Design rules**
+1. **The LLM never does arithmetic.** It returns JSON actions only; prices, totals, stock and balances are computed in `service.js` and re-priced on save.
+2. **Every money action needs consent.** Udhaar entries, distributor orders, reminders and undoing a saved bill all wait for “Haan” or a tap.
+3. **Never guess.** Confidence below 0.7, an ambiguous match or an unknown item becomes a question, and lines already confirmed are kept.
+
+### Project structure
+
+```
+backend/
+  src/server.js         Express app; also serves frontend/dist in production
+  src/routes.js         HTTP routes + zod validation
+  src/service.js        Pricing, bills, stock, queries, undo (all arithmetic)
+  src/llm.js            LLM chain (primary → Mistral) → JSON actions
+  src/stt.js            Speech-to-text chain (Deepgram → Sarvam)
+  src/tts.js            Cartesia voice + in-memory audio cache
+  src/ruleParser.js     Offline Hinglish / Devanagari parser
+  src/resolve.js        Fuzzy matching, units → packs, confidence gate
+  src/store/            memory.js · postgres.js (transactions)
+  db/schema.sql         Tables, indexes, RLS safety net
+  test/                 Acceptance + unit tests
+frontend/
+  src/state/AppContext.jsx   Voice command loop, draft bill, confirmations
+  src/lib/speech.js          Web Speech / MediaRecorder + speechSynthesis
+  src/i18n.js                11 languages, Hinglish + English copy, spoken replies
+  src/screens/               Onboarding (7 steps), Home, Billing, Udhaar, Stock, Bills
+docs/
+  SPEC.md                    Product behaviour (source of truth)
+  testing/                   End-to-end test cases (CSV)
+```
 
 ## API
 
-`x-shop-id` header identifies the shop (returned by `POST /api/shops`).
+Requests identify the shop with the `x-shop-id` header (returned by `POST /api/shops`).
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health`, `/api/config` | health; which LLM / STT / store is active |
-| POST | `/api/shops` | create shop + seed demo catalog (30 products, 10 customers, 2 distributors) |
-| GET | `/api/snapshot` | shop, products, customers, distributors |
-| POST | `/api/interpret` | `{ transcript, draft:[{productId,qty}] }` → resolved actions |
-| POST | `/api/bills` · GET `/api/bills` | save bill (server re-prices) · today’s bills |
-| POST | `/api/stock/arrivals` | stock in with cost + expiry |
-| POST | `/api/customers` · GET `/api/customers/dues?min=500` | add customer · dues list |
-| POST | `/api/customers/payments` | customer pays udhaar: `{ customerId, amount }` → negative ledger entry + undoable action |
-| GET | `/api/summary` · `/api/query/:type` | home dashboard · sales_today, low_stock, expiring, top_items, balance |
-| GET/POST | `/api/actions/last` · `/api/actions/undo` | undo last saved bill / stock arrival / payment |
-| POST | `/api/reset` | reset demo data |
-| POST | `/api/stt` | raw audio → Sarvam transcript (optional) |
+| `GET` | `/api/health`, `/api/config` | Health; active LLM, STT and store |
+| `POST` | `/api/shops` | Create a shop and seed the demo catalogue |
+| `GET` | `/api/snapshot` | Shop, products, customers, distributors |
+| `POST` | `/api/interpret` | `{ transcript, draft }` → resolved actions |
+| `POST` / `GET` | `/api/bills` | Save a bill (server re-prices) / today’s bills |
+| `POST` | `/api/stock/arrivals` | Stock in with cost and expiry |
+| `POST` | `/api/customers` | Add a customer |
+| `GET` | `/api/customers/dues?min=500` | Customers owing at least `min` |
+| `GET` | `/api/summary`, `/api/query/:type` | Home dashboard; `sales_today`, `low_stock`, `expiring`, `top_items`, `balance` |
+| `GET` / `POST` | `/api/actions/last`, `/api/actions/undo` | Undo the last saved bill or stock arrival |
+| `POST` | `/api/reset` | Reset demo data |
+| `POST` | `/api/stt` | Raw audio → Deepgram or Sarvam transcript (20/min per shop, 8 MB max) |
+| `POST` | `/api/tts` | `{ text, lang }` → MP3 in the Cartesia Hindi voice (60/min per shop) |
 
-## Project layout
+## Design
 
-```
-backend/src/
-  server.js        Express app; serves frontend/dist in production
-  routes.js        HTTP + validation (zod)
-  service.js       pricing, bills, stock, queries, undo  ← all arithmetic
-  llm.js           provider-agnostic LLM → JSON actions (Anthropic/OpenAI/Gemini/Groq)
-  ruleParser.js    offline Hinglish/Devanagari parser (fallback + no-key demo)
-  resolve.js       fuzzy product/customer matching, units → packs, confidence < 0.7 → clarify
-  text.js          normalisation, number words, units, Levenshtein, expiry parsing
-  store/           memory.js · postgres.js (transactions) — same interface
-  stt.js           optional Sarvam STT
-backend/db/schema.sql
-backend/test/acceptance.test.js
-frontend/src/
-  state/AppContext.jsx   voice command loop, draft bill, confirmations
-  lib/speech.js          Web Speech / MediaRecorder + speechSynthesis
-  i18n.js                11 languages, Hinglish + English copy, spoken reply templates
-  screens/               onboarding (7 steps), Home, Billing, Udhaar, Stock, Bills
-  components/            AssistantLayer (sheets), ui, Icon
-```
+Monochromatic blue: **dark blue** (`#0B2545`, `#1A4F8B`) for actions and headings, **sky blue** (`#3D8FD6`, `#4AA3EC`) for accents and attention, **ice white** (`#F6F9FD`, `#EEF6FD`) for the canvas. Red (`#C2412D`) is used only for expiry and the recording dot. Type is Plus Jakarta Sans, with Noto Sans for each Indian script. The mic stays bottom-centre within thumb reach, primary buttons are 56 px, and touch targets are at least 44 px.
+
+## Roadmap
+
+- [ ] Phone-OTP login (Supabase Auth) before a real pilot
+- [ ] Hands-free confirmations (auto-listen after the app asks a question)
+- [ ] Customer payments (“Sharma ji ne 200 diye”)
+- [ ] Offline billing with sync
+- [ ] UI copy for all 11 languages (speech recognition already supports them)
+- [ ] WhatsApp Business API for automatic reminders
+
+## Known limitations
+
+- UI copy exists in Hinglish and English; the other nine languages set the speech-recognition language and fall back to English text.
+- iOS Safari speech recognition is limited; set `DEEPGRAM_API_KEY` (or `SARVAM_API_KEY`) to use server-side speech-to-text.
+- The prototype identifies a shop by an unguessable ID (no login yet).
