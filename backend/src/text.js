@@ -71,7 +71,14 @@ export function readNumber(toks, i) {
 export function toPacks(product, qty, unitWord) {
   const q = Number(qty) > 0 ? Number(qty) : 1;
   const u = unitWord ? UNIT_WORDS[normalize(unitWord)] : null;
-  if (!u) return round3(q);
+  if (!u) {
+    // A fractional quantity with no unit means base units for loose kg/l products:
+    // "aadha doodh" = 0.5 litre = one 500 ml pack. For 1 kg packs it stays 0.5 kg.
+    if (q < 1 && (product.unit === 'kg' || product.unit === 'l')) {
+      return round3(q / Number(product.pack_size || 1));
+    }
+    return round3(q);
+  }
   const [canon, factor] = u;
   if (canon === 'peti' || canon === 'darjan') return round3(q * factor);
   if (canon === 'pc') return round3(q);

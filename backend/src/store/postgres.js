@@ -11,6 +11,21 @@ pg.types.setTypeParser(1082, (v) => v); // date → 'YYYY-MM-DD'
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const notFound = () => Object.assign(new Error('Shop not found'), { status: 404, code: 'shop_not_found', expose: true });
 
+// Supabase's pooler occasionally drops an idle pooled connection, which surfaces as ECONNRESET
+// on the next read. Reads are safe to repeat; writes must stay inside tx() and are never retried.
+const TRANSIENT = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', '08000', '08003', '08006', '57P01', '57P03']);
+
+export async function retryRead(fn, tries = 3) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= tries - 1 || !TRANSIENT.has(e.code)) throw e;
+      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
+    }
+  }
+}
+
 export function createPostgresStore(connectionString) {
   const pool = new pg.Pool({
     connectionString,
@@ -18,50 +33,80 @@ export function createPostgresStore(connectionString) {
     max: 5,
   });
 
-  async function tx(fn) {
-    const client = await pool.connect();
-    try {
-      await client.query('begin');
-      const r = await fn(client);
-      await client.query('commit');
-      return r;
-    } catch (e) {
-      await client.query('rollback');
-      throw e;
-    } finally {
-      client.release();
+  async function tx(fn, tries = 2) {
+    for (let attempt = 0; ; attempt++) {
+      let client;
+      try {
+        client = await pool.connect();
+      } catch (e) {
+        if (attempt < tries - 1 && TRANSIENT.has(e.code)) continue;
+        throw e;
+      }
+      let commitSent = false;
+      let dead = false;
+      try {
+        await client.query('begin');
+        const r = await fn(client);
+        commitSent = true;
+        await client.query('commit');
+        return r;
+      } catch (e) {
+        dead = TRANSIENT.has(e.code);
+        try {
+          await client.query('rollback');
+        } catch {
+          dead = true; // socket already gone; the server rolled the transaction back
+        }
+        // Replaying is safe only if COMMIT was never sent. Once it was, the outcome is unknown
+        // (the commit may have landed), so surface the error instead of risking a double write.
+        if (attempt < tries - 1 && !commitSent && TRANSIENT.has(e.code)) continue;
+        throw e;
+      } finally {
+        client.release(dead || undefined);
+      }
     }
   }
 
+  // One round trip per table instead of one per row: on a hosted pooler each query costs
+  // ~0.5-1s, so a 30-query seed made onboarding take 20+ seconds.
+  function multiInsert(table, cols, rows) {
+    const params = [];
+    const tuples = rows.map((row) => `(${row.map((v) => `$${params.push(v)}`).join(',')})`);
+    return { sql: `insert into ${table}(${cols.join(',')}) values ${tuples.join(',')}`, params };
+  }
+
   async function seed(c, shopId) {
-    await c.query('delete from action_log where shop_id=$1', [shopId]);
-    await c.query('delete from ledger_entries where shop_id=$1', [shopId]);
-    await c.query('delete from bills where shop_id=$1', [shopId]);
-    await c.query('delete from stock_batches where shop_id=$1', [shopId]);
-    await c.query('delete from products where shop_id=$1', [shopId]);
-    await c.query('delete from customers where shop_id=$1', [shopId]);
-    await c.query('delete from distributors where shop_id=$1', [shopId]);
-    const dIds = [];
-    for (const [name, phone] of SEED_DISTRIBUTORS) {
-      const { rows } = await c.query('insert into distributors(shop_id,name,phone) values($1,$2,$3) returning id', [shopId, name, phone]);
-      dIds.push(rows[0].id);
-    }
-    const pIds = {};
-    for (const [name_en, name_hi, aliases, unit, pack_size, price, stock, reorder_level, reorder_qty, d] of SEED_PRODUCTS) {
-      const { rows } = await c.query(
-        `insert into products(shop_id,name_en,name_hi,aliases,unit,pack_size,price,stock,reorder_level,reorder_qty,distributor_id)
-         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
-        [shopId, name_en, name_hi, aliases, unit, pack_size, price, stock, reorder_level, reorder_qty, dIds[d]],
-      );
-      pIds[name_en] = { id: rows[0].id, d: dIds[d] };
-    }
-    for (const [name, name_hi, aliases, phone, balance] of SEED_CUSTOMERS) {
-      await c.query('insert into customers(shop_id,name,name_hi,aliases,phone,balance) values($1,$2,$3,$4,$5,$6)', [shopId, name, name_hi, aliases, phone, balance]);
-    }
-    for (const [pname, days, qty] of SEED_EXPIRING) {
-      const p = pIds[pname];
-      await c.query('insert into stock_batches(shop_id,product_id,distributor_id,qty,expiry) values($1,$2,$3,$4,$5)', [shopId, p.id, p.d, qty, isoDateFromNow(days)]);
-    }
+    await c.query(
+      `with a as (delete from action_log where shop_id=$1),
+            l as (delete from ledger_entries where shop_id=$1),
+            b as (delete from bills where shop_id=$1),
+            s as (delete from stock_batches where shop_id=$1),
+            p as (delete from products where shop_id=$1),
+            cu as (delete from customers where shop_id=$1)
+       delete from distributors where shop_id=$1`,
+      [shopId],
+    );
+
+    const dq = multiInsert('distributors', ['shop_id', 'name', 'phone'],
+      SEED_DISTRIBUTORS.map(([name, phone]) => [shopId, name, phone]));
+    const dRes = await c.query(`${dq.sql} returning id, name`, dq.params);
+    const dIds = SEED_DISTRIBUTORS.map(([name]) => dRes.rows.find((r) => r.name === name).id);
+
+    const pq = multiInsert('products',
+      ['shop_id', 'name_en', 'name_hi', 'aliases', 'unit', 'pack_size', 'price', 'stock', 'reorder_level', 'reorder_qty', 'distributor_id'],
+      SEED_PRODUCTS.map(([name_en, name_hi, aliases, unit, pack_size, price, stock, reorder_level, reorder_qty, d]) =>
+        [shopId, name_en, name_hi, aliases, unit, pack_size, price, stock, reorder_level, reorder_qty, dIds[d]]));
+    const pRes = await c.query(`${pq.sql} returning id, name_en`, pq.params);
+    const pIds = Object.fromEntries(pRes.rows.map((r) => [r.name_en, { id: r.id }]));
+    SEED_PRODUCTS.forEach(([name_en, , , , , , , , , d]) => { pIds[name_en].d = dIds[d]; });
+
+    const cq = multiInsert('customers', ['shop_id', 'name', 'name_hi', 'aliases', 'phone', 'balance'],
+      SEED_CUSTOMERS.map(([name, name_hi, aliases, phone, balance]) => [shopId, name, name_hi, aliases, phone, balance]));
+    await c.query(cq.sql, cq.params);
+
+    const bq = multiInsert('stock_batches', ['shop_id', 'product_id', 'distributor_id', 'qty', 'expiry'],
+      SEED_EXPIRING.map(([pname, days, qty]) => [shopId, pIds[pname].id, pIds[pname].d, qty, isoDateFromNow(days)]));
+    await c.query(bq.sql, bq.params);
   }
 
   return {
@@ -84,7 +129,7 @@ export function createPostgresStore(connectionString) {
     },
 
     async getShop(shopId) {
-      const { rows } = await pool.query('select * from shops where id=$1', [shopId]);
+      const { rows } = await retryRead(() => pool.query('select * from shops where id=$1', [shopId]));
       if (!rows[0]) throw notFound();
       return rows[0];
     },
@@ -92,9 +137,9 @@ export function createPostgresStore(connectionString) {
     async snapshot(shopId) {
       const shop = await this.getShop(shopId);
       const [p, c, d] = await Promise.all([
-        pool.query('select * from products where shop_id=$1 order by name_en', [shopId]),
-        pool.query('select * from customers where shop_id=$1 order by name', [shopId]),
-        pool.query('select * from distributors where shop_id=$1 order by name', [shopId]),
+        retryRead(() => pool.query('select * from products where shop_id=$1 order by name_en', [shopId])),
+        retryRead(() => pool.query('select * from customers where shop_id=$1 order by name', [shopId])),
+        retryRead(() => pool.query('select * from distributors where shop_id=$1 order by name', [shopId])),
       ]);
       return { shop, products: p.rows, customers: c.rows, distributors: d.rows };
     },

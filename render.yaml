@@ -27,6 +27,12 @@ services:
         sync: false        # secret: fallback LLM when LLM_API_KEY fails
       - key: MISTRAL_MODEL
         value: mistral-small-latest
+      - key: GEMINI_API_KEY
+        sync: false        # optional: second LLM, between the primary and Mistral
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: LLM_BREAKER_MS
+        value: "600000"    # skip a key rejected with 401/402/403 for 10 minutes
       - key: DEEPGRAM_API_KEY
         sync: false        # secret: primary speech-to-text (Nova-3, language=multi)
       - key: DEEPGRAM_MODEL

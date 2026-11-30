@@ -1,14 +1,15 @@
 // Turns raw actions (from LLM or rule parser) into resolved actions with catalog IDs and pack quantities.
 // All matching and unit conversion happens here, in code, never in the LLM.
 
-import { findBest, toPacks, parseExpiry, money } from './text.js';
+import { findBest, toPacks, parseExpiry, money, normalize } from './text.js';
 
 const CONFIDENCE_MIN = 0.7;
 
-export function resolveActions(raw, snapshot, draft = []) {
+export function resolveActions(raw, snapshot, draft = [], transcript = '') {
   const { products, customers } = snapshot;
   const byId = new Map(products.map((p) => [p.id, p]));
   const draftProducts = draft.map((l) => byId.get(l.productId)).filter(Boolean);
+  const spoken = normalize(transcript);
   const out = [];
 
   const matchProduct = (name, preferDraft = false) => {
@@ -18,7 +19,14 @@ export function resolveActions(raw, snapshot, draft = []) {
     }
     return findBest(name, products);
   };
-  const matchCustomer = (name) => findBest(name, customers.map((c) => ({ ...c, name_en: c.name })), { stripHonorifics: true });
+  const matchCustomer = (name) => {
+    // The LLM sometimes expands "Gupta ji" to "Gupta ji (Ramesh)" even when the shopkeeper
+    // only said "Gupta ji". Match the base name so the app still asks which Gupta.
+    const expanded = String(name || '').match(/^(.+?)\s*\((.+)\)$/);
+    let query = name;
+    if (expanded && !spoken.includes(normalize(expanded[2]))) query = expanded[1].trim();
+    return findBest(query, customers.map((c) => ({ ...c, name_en: c.name })), { stripHonorifics: true });
+  };
 
   for (const a of raw) {
     if (a.confidence !== undefined && a.confidence < CONFIDENCE_MIN && a.type !== 'clarify') {

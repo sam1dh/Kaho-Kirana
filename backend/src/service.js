@@ -27,7 +27,7 @@ export function makeService(store, { llm = null } = {}) {
         }
       }
       if (!raw) raw = parseRules(transcript);
-      const actions = resolveActions(raw.actions || [], snapshot, draft);
+      const actions = resolveActions(raw.actions || [], snapshot, draft, transcript);
       return { actions, reply_text: raw.reply_text || '', reply_language: raw.reply_language || '', source };
     },
 

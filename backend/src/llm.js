@@ -1,5 +1,5 @@
 // LLM interpreter: transcript → raw JSON actions.
-// Provider chain: primary (LLM_PROVIDER + LLM_API_KEY) → Mistral (MISTRAL_API_KEY) → offline rule parser.
+// Provider chain: primary (LLM_PROVIDER + LLM_API_KEY) → Gemini (GEMINI_API_KEY) → Mistral (MISTRAL_API_KEY) → offline rule parser.
 // The LLM NEVER does arithmetic: it only extracts intent, names, quantities and units.
 
 import { z } from 'zod';
@@ -123,6 +123,10 @@ Number words: ek=1, do=2, teen=3, char=4, paanch=5, chhe=6, saat=7, aath=8, nau=
 Rules:
 - NEVER calculate prices, totals, balances or stock. Just extract.
 - "do" can be the number 2 or the verb ("kar do", "likh do", "de do"); decide from context.
+- For "aadha litre", "dedh kilo" and similar fractions, keep the fraction in quantity and set unit (litre/kilo); never round 0.5 up to 1.
+- If a product sounds like more than one catalog item (e.g. "pearl" → Parle-G or Parle Monaco), return the spoken word as product, not a guess; the app will ask which one.
+- If a customer name matches more than one account (e.g. "Gupta ji" → Ramesh or Suresh), return the spoken name exactly; do not pick one.
+- For credit, always return set_payment with the customer name even if the customer is not in the Customers list; the app will offer to add them.
 - Self-correction: "teen... nahi, do packet" → quantity 2.
 - Quantity not said → quantity 0 (the app defaults to 1 and highlights it).
 - Never invent items or customers that were not spoken.

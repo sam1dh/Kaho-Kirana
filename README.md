@@ -105,11 +105,14 @@ curl localhost:8787/api/config         # shows which LLM / STT / TTS / store is 
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `LLM_API_KEY` | Recommended | Primary LLM key (Anthropic, OpenAI, Gemini or Groq). Empty → Mistral, then the offline rule parser |
+| `LLM_API_KEY` | Recommended | Primary LLM key (Anthropic, OpenAI, Gemini or Groq). Empty → Gemini/Mistral, then the offline rule parser |
 | `LLM_PROVIDER` | With a key | `anthropic` (default), `openai`, `gemini` or `groq` |
 | `LLM_MODEL` | Optional | Override the default model name for your provider |
+| `GEMINI_API_KEY` | Optional | Adds Gemini between the primary and Mistral (`gemini-2.5-flash` by default) |
+| `GEMINI_MODEL` | Optional | Defaults to `gemini-2.5-flash` |
 | `MISTRAL_API_KEY` | Recommended | Fallback LLM, tried automatically when the primary fails, times out or returns invalid JSON |
 | `MISTRAL_MODEL` | Optional | Defaults to `mistral-small-latest` |
+| `LLM_BREAKER_MS` | Optional | How long a provider rejected with `401`/`402`/`403` is skipped; defaults to 10 minutes |
 | `DEEPGRAM_API_KEY` | Recommended | Primary speech-to-text (Nova-3, `language=multi` for Hinglish) |
 | `DEEPGRAM_MODEL` | Optional | Defaults to `nova-3` |
 | `DEEPGRAM_LANGUAGE` | Optional | Defaults to `multi` (code-switching). Hindi/English shops use it |
@@ -129,15 +132,28 @@ Every stage has a fallback, so a missing or failing key never breaks billing:
 
 | Stage | Chain |
 |---|---|
-| **LLM** (understanding) | `LLM_PROVIDER` → **Mistral** → offline rule parser |
+| **LLM** (understanding) | `LLM_PROVIDER` → **Gemini** (if keyed) → **Mistral** → offline rule parser |
 | **Speech-to-text** | **Deepgram** Nova-3 → Sarvam → browser Web Speech |
 | **Text-to-speech** | **Cartesia** (female Hindi voice, Meera) → browser `speechSynthesis` |
 
 Each LLM gets 8 seconds; a timeout, `429`/`5xx`, network error or invalid JSON moves to the next one, and
-`/api/interpret` reports which answered (`llm:groq`, `llm:mistral` or `rules`). `/api/config` lists the active
+`/api/interpret` reports which answered (`llm:groq`, `llm:gemini`, `llm:mistral` or `rules`). A rejected key
+(`401`/`402`/`403`) takes that provider out of the chain for 10 minutes instead of paying a round trip on every
+sentence; it is retried automatically after the cooldown. `/api/config` lists the active
 provider names only — never keys. Spoken replies are cached on the server (last 200) and in the browser, and the
 mic stops playback the moment it starts so the app never hears itself. Settings → **Bolkar jawab** turns TTS off
 completely.
+
+## PWA
+
+Kaho Kirana is an installable PWA, not just a responsive website:
+
+- `frontend/public/manifest.webmanifest` — `display: standalone`, portrait, theme `#1A4F8B`, 192/512 PNG and maskable icons
+- `frontend/public/sw.js` — app-shell cache (`kk-shell-v2`); `/api/*` always goes to the network
+- `frontend/index.html` — `viewport-fit=cover`, theme-color, Apple touch icon
+- Install on Android Chrome: open the HTTPS URL → **Add to Home screen** (the mic also needs HTTPS)
+
+Verified in headless Chrome: manifest 200, all four icons 200, service worker active, no console errors.
 
 ## Deploy on Render + Supabase
 
@@ -150,7 +166,7 @@ completely.
 
 ## Testing
 
-**Automated (backend):** `npm test` runs 21 tests, including the spec’s acceptance test and the provider-fallback chain:
+**Automated (backend):** `npm test` runs 30 tests, including the spec’s acceptance test, the provider-fallback chain, the circuit breaker, unit/pack conversion, ambiguous-name resolution and the Postgres read retry:
 
 | Step | Utterance | Expected |
 |---|---|---|
