@@ -1,5 +1,5 @@
 // LLM interpreter: transcript → raw JSON actions.
-// Provider chain: primary (LLM_PROVIDER + LLM_API_KEY) → Gemini (GEMINI_API_KEY) → Mistral (MISTRAL_API_KEY) → offline rule parser.
+// Provider chain: primary (LLM_PROVIDER + LLM_API_KEY) → OpenRouter (OPENROUTER_API_KEY) → Gemini → Mistral → offline rule parser.
 // The LLM NEVER does arithmetic: it only extracts intent, names, quantities and units.
 
 import { z } from 'zod';
@@ -18,6 +18,10 @@ const MISTRAL_KEY = process.env.MISTRAL_API_KEY || '';
 const MISTRAL_MODEL = process.env.MISTRAL_MODEL || 'mistral-small-latest';
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || DEFAULT_MODELS.gemini;
+// OpenRouter is OpenAI-compatible and gives access to many models behind one key. gpt-oss-20b is
+// the default fallback; set OPENROUTER_MODEL to any model id the key can use.
+const OPENROUTER_KEY = process.env.OPENROUTER_API_KEY || '';
+const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || 'openai/gpt-oss-20b';
 const TIMEOUT_MS = 8000; // per provider; a slow provider must not keep the shopkeeper waiting
 
 // Circuit breaker: a key that is rejected (401/402/403) will not start working on the next
@@ -51,10 +55,11 @@ export function resetLLMBreaker() {
   down.clear();
 }
 
-// Providers actually usable, in the order they are tried: primary → Gemini (if keyed) → Mistral.
+// Providers actually usable, in the order they are tried: primary → OpenRouter → Gemini → Mistral.
 function providers() {
   const list = [];
   if (PRIMARY_KEY) list.push({ name: PRIMARY, model: PRIMARY_MODEL, key: PRIMARY_KEY });
+  if (OPENROUTER_KEY) list.push({ name: 'openrouter', model: OPENROUTER_MODEL, key: OPENROUTER_KEY });
   if (GEMINI_KEY) list.push({ name: 'gemini', model: GEMINI_MODEL, key: GEMINI_KEY });
   if (MISTRAL_KEY) list.push({ name: 'mistral', model: MISTRAL_MODEL, key: MISTRAL_KEY });
   return list;
@@ -174,6 +179,21 @@ async function callProvider(system, user, { name, model, key }) {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({ model, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
     }, name);
+    return data.choices?.[0]?.message?.content || '';
+  }
+  if (name === 'openrouter') {
+    // OpenRouter: one OpenAI-compatible endpoint for many models. The referer/title are optional
+    // attribution headers OpenRouter uses for its dashboard.
+    const data = await postJson('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+        'HTTP-Referer': 'https://kaho-kirana.onrender.com',
+        'X-Title': 'Kaho Kirana',
+      },
+      body: JSON.stringify({ model, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+    }, 'openrouter');
     return data.choices?.[0]?.message?.content || '';
   }
   if (name === 'mistral') {

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+// These tests exercise the Mistral slot, so keep OpenRouter out of the chain.
+delete process.env.OPENROUTER_API_KEY;
+
 // A rejected key (401/402/403) must not be retried on every sentence: the provider is taken
 // out of the chain for a cooldown, then retried once. 429/5xx/timeouts keep the normal fallback.
 const okReply = (text) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(text) } }] }), { status: 200, headers: { 'content-type': 'application/json' } });

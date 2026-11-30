@@ -23,14 +23,18 @@ services:
         sync: false        # optional override
       - key: DATABASE_URL
         sync: false        # Supabase "Session pooler" connection string (leave empty → in-memory demo store)
-      - key: MISTRAL_API_KEY
-        sync: false        # secret: fallback LLM when LLM_API_KEY fails
-      - key: MISTRAL_MODEL
-        value: mistral-small-latest
+      - key: OPENROUTER_API_KEY
+        sync: false        # secret: first fallback LLM when LLM_API_KEY fails (pre-paid credit)
+      - key: OPENROUTER_MODEL
+        value: openai/gpt-oss-20b   # or openai/gpt-oss-120b (cheaper + stronger)
       - key: GEMINI_API_KEY
-        sync: false        # optional: second LLM, between the primary and Mistral
+        sync: false        # optional: next LLM in the chain, after OpenRouter
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
+      - key: MISTRAL_API_KEY
+        sync: false        # optional: last LLM fallback, needs a paid API budget
+      - key: MISTRAL_MODEL
+        value: mistral-small-latest
       - key: LLM_BREAKER_MS
         value: "600000"    # skip a key rejected with 401/402/403 for 10 minutes
       - key: DEEPGRAM_API_KEY

@@ -1,7 +1,7 @@
 # Deploy Kaho Kirana — Render + Supabase + Groq
 
-One Render web service serves the API and the built PWA. Supabase stores data. Groq runs the LLM.
-All three secrets live in the Render dashboard, never in the repo.
+One Render web service serves the API and the built PWA. Supabase stores data. Groq runs the LLM,
+with OpenRouter as the first fallback. All secrets live in the Render dashboard, never in the repo.
 
 ## 1. Groq key
 
@@ -11,7 +11,19 @@ All three secrets live in the Render dashboard, never in the repo.
 
 > The free Groq tier allows **8,000 tokens per minute**. One utterance costs ~2k tokens (catalog + rules), so
 > rapid-fire turns can hit `429`. The API retries once with the provider's `retry-after`, then falls back to the
-> built-in rule parser, which still handles every demo phrase. Upgrade to Dev tier for a busy counter.
+> next provider in the chain (OpenRouter), and finally the built-in rule parser, which still handles every demo
+> phrase. Upgrade to Dev tier for a busy counter.
+
+## 1b. OpenRouter fallback key
+
+1. Open <https://openrouter.ai/settings/keys> → **Create key**.
+2. Copy the `sk-or-v1-…` value into Render as `OPENROUTER_API_KEY`.
+3. Leave `OPENROUTER_MODEL` at `openai/gpt-oss-20b`, or set `openai/gpt-oss-120b` (cheaper and stronger).
+4. Add credit under **Settings → Credits**. The key has a spending cap; a `402` means it is spent.
+
+> The chain tries Groq first, then OpenRouter, then Gemini, then Mistral (only if that key is set), then the rule
+> parser. A rejected key is skipped for 10 minutes (`LLM_BREAKER_MS`), so a dead fallback costs one round trip,
+> not one per sentence.
 
 ## 2. Supabase Postgres
 
@@ -39,8 +51,10 @@ postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/po
 | `LLM_PROVIDER` | `groq` (already set by the Blueprint) |
 | `LLM_MODEL` | optional; leave empty for `openai/gpt-oss-120b` |
 | `DATABASE_URL` | Supabase Session pooler URL |
-| `MISTRAL_API_KEY` | fallback LLM when the Groq call fails or is rate-limited |
-| `GEMINI_API_KEY` | optional; second LLM in the chain, between Groq and Mistral |
+| `OPENROUTER_API_KEY` | fallback LLM when the Groq call fails or is rate-limited (`sk-or-v1-…`) |
+| `OPENROUTER_MODEL` | optional; defaults to `openai/gpt-oss-20b` |
+| `GEMINI_API_KEY` | optional; next LLM in the chain, after OpenRouter |
+| `MISTRAL_API_KEY` | optional; last LLM fallback, needs a paid API budget |
 | `DEEPGRAM_API_KEY` | primary speech-to-text (Nova-3, `language=multi`) |
 | `CARTESIA_API_KEY` | text-to-speech (female Hindi voice, Meera) |
 | `SARVAM_API_KEY` | optional; STT fallback when Deepgram fails |
@@ -50,16 +64,17 @@ postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/po
 5. Open `/api/config`. It must show:
 
 ```json
-{"llm":"groq:openai/gpt-oss-120b → mistral:mistral-small-latest → rules","stt":"deepgram","tts":"cartesia","store":"postgres"}
+{"llm":"groq:openai/gpt-oss-120b → openrouter:openai/gpt-oss-20b → rules","stt":"deepgram","tts":"cartesia","store":"postgres"}
 ```
 
 If it shows `llm:"rules"`, the key is missing or the provider is wrong. If it shows
 `store:"memory"`, `DATABASE_URL` is missing or unreachable. A provider that rejected its key (`401`/`402`/`403`)
-appears as e.g. `mistral (unavailable: billing)` until the 10-minute cooldown ends.
+appears as e.g. `openrouter (unavailable: billing)` until the 10-minute cooldown ends.
 
-> A `402` from Mistral (`billing_no_api_budget_configured`) means the key is valid but the account has no API
-> budget: add a payment method or activate a plan at <https://console.mistral.ai>. Until then the rule parser
-> answers, so the app keeps working.
+> OpenRouter keys are pre-paid credit. A `402` means the key’s budget is spent: top up at
+> <https://openrouter.ai/settings/credits>. `gpt-oss-20b` costs $0.075/$0.30 per million input/output tokens,
+> so the $1 key budget is roughly 13M input tokens. Set `OPENROUTER_MODEL=openai/gpt-oss-120b` for the cheaper,
+> stronger model ($0.05/$0.25 per M). The rule parser answers if every provider fails, so the app keeps working.
 
 ## 4. Phone install
 
@@ -94,12 +109,14 @@ Then restart the Render service and confirm `GET /api/snapshot` still returns th
 | `store:"memory"` | `DATABASE_URL` empty, wrong password, or missing `?sslmode=require`. |
 | Groq 401 | Key revoked or copied with whitespace. |
 | Groq 400 model error | Set `LLM_MODEL` to a model listed at <https://console.groq.com/docs/models>. |
-| Groq 429 / `llm failed, falling back to rules` in logs | Free tier is 8k tokens/min; utterances under ~5s apart exceed it. The app retries, then uses the rule parser. Space turns or upgrade the Groq tier. |
+| Groq 429 / `llm failed, falling back to rules` in logs | Free tier is 8k tokens/min; utterances under ~5s apart exceed it. The app retries, then uses OpenRouter, then the rule parser. Space turns or upgrade the Groq tier. |
+| `openrouter (unavailable: billing)` | The key’s credit or spending cap is used up. Top up at <https://openrouter.ai/settings/credits>, or clear `OPENROUTER_API_KEY` to skip it. |
+| `openrouter (unavailable: auth)` | Key revoked or copied with whitespace; create a new key. |
 | Mic does not start | Must be HTTPS (Render URL) or localhost; check Chrome site permissions. |
 | First request slow | Free Render instances sleep after 15 minutes idle (≈1 minute cold start). |
 
 ## Security
 
 - `backend/.env` is git-ignored. Never commit real keys.
-- The browser only calls `/api/*` on the same origin; it never sees Groq or Supabase credentials.
+- The browser only calls `/api/*` on the same origin; it never sees Groq, OpenRouter or Supabase credentials.
 - Shop access is an unguessable `x-shop-id` header. Add Supabase Auth (phone OTP) before a real pilot.

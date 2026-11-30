@@ -105,12 +105,14 @@ curl localhost:8787/api/config         # shows which LLM / STT / TTS / store is 
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `LLM_API_KEY` | Recommended | Primary LLM key (Anthropic, OpenAI, Gemini or Groq). Empty → Gemini/Mistral, then the offline rule parser |
+| `LLM_API_KEY` | Recommended | Primary LLM key (Anthropic, OpenAI, Gemini or Groq). Empty → OpenRouter/Gemini/Mistral, then the offline rule parser |
 | `LLM_PROVIDER` | With a key | `anthropic` (default), `openai`, `gemini` or `groq` |
 | `LLM_MODEL` | Optional | Override the default model name for your provider |
-| `GEMINI_API_KEY` | Optional | Adds Gemini between the primary and Mistral (`gemini-2.5-flash` by default) |
+| `OPENROUTER_API_KEY` | Recommended | First fallback: one key for many models, tried when the primary fails, times out or returns invalid JSON |
+| `OPENROUTER_MODEL` | Optional | Defaults to `openai/gpt-oss-20b`; any model id the key can use (e.g. `openai/gpt-oss-120b`) |
+| `GEMINI_API_KEY` | Optional | Adds Gemini after OpenRouter (`gemini-2.5-flash` by default) |
 | `GEMINI_MODEL` | Optional | Defaults to `gemini-2.5-flash` |
-| `MISTRAL_API_KEY` | Recommended | Fallback LLM, tried automatically when the primary fails, times out or returns invalid JSON |
+| `MISTRAL_API_KEY` | Optional | Last LLM fallback; needs a paid API budget on the Mistral account |
 | `MISTRAL_MODEL` | Optional | Defaults to `mistral-small-latest` |
 | `LLM_BREAKER_MS` | Optional | How long a provider rejected with `401`/`402`/`403` is skipped; defaults to 10 minutes |
 | `DEEPGRAM_API_KEY` | Recommended | Primary speech-to-text (Nova-3, `language=multi` for Hinglish) |
@@ -132,12 +134,12 @@ Every stage has a fallback, so a missing or failing key never breaks billing:
 
 | Stage | Chain |
 |---|---|
-| **LLM** (understanding) | `LLM_PROVIDER` → **Gemini** (if keyed) → **Mistral** → offline rule parser |
+| **LLM** (understanding) | `LLM_PROVIDER` → **OpenRouter** (if keyed) → **Gemini** (if keyed) → **Mistral** (if keyed) → offline rule parser |
 | **Speech-to-text** | **Deepgram** Nova-3 → Sarvam → browser Web Speech |
 | **Text-to-speech** | **Cartesia** (female Hindi voice, Meera) → browser `speechSynthesis` |
 
 Each LLM gets 8 seconds; a timeout, `429`/`5xx`, network error or invalid JSON moves to the next one, and
-`/api/interpret` reports which answered (`llm:groq`, `llm:gemini`, `llm:mistral` or `rules`). A rejected key
+`/api/interpret` reports which answered (`llm:groq`, `llm:openrouter`, `llm:gemini`, `llm:mistral` or `rules`). A rejected key
 (`401`/`402`/`403`) takes that provider out of the chain for 10 minutes instead of paying a round trip on every
 sentence; it is retried automatically after the cooldown. `/api/config` lists the active
 provider names only — never keys. Spoken replies are cached on the server (last 200) and in the browser, and the
@@ -166,7 +168,7 @@ Verified in headless Chrome: manifest 200, all four icons 200, service worker ac
 
 ## Testing
 
-**Automated (backend):** `npm test` runs 30 tests, including the spec’s acceptance test, the provider-fallback chain, the circuit breaker, unit/pack conversion, ambiguous-name resolution and the Postgres read retry:
+**Automated (backend):** `npm test` runs 32 tests, including the spec’s acceptance test, the provider-fallback chain, the circuit breaker, unit/pack conversion, ambiguous-name resolution and the Postgres read retry:
 
 | Step | Utterance | Expected |
 |---|---|---|
@@ -180,7 +182,7 @@ Verified in headless Chrome: manifest 200, all four icons 200, service worker ac
 
 <img src="docs/images/architecture.png" alt="Architecture: phone → interpret → LLM or rules → resolver → app state → service → Postgres" width="100%" />
 
-> The diagram shows the core flow. Each AI stage is a chain: LLM (`primary → Mistral → rules`), speech-to-text
+> The diagram shows the core flow. Each AI stage is a chain: LLM (`primary → OpenRouter → Gemini → Mistral → rules`), speech-to-text
 > (`Deepgram → Sarvam → browser`) and text-to-speech (`Cartesia → browser`), so any single provider can fail
 > without stopping the bill.
 
@@ -196,7 +198,7 @@ backend/
   src/server.js         Express app; also serves frontend/dist in production
   src/routes.js         HTTP routes + zod validation
   src/service.js        Pricing, bills, stock, queries, undo (all arithmetic)
-  src/llm.js            LLM chain (primary → Mistral) → JSON actions
+  src/llm.js            LLM chain (primary → OpenRouter → Gemini → Mistral) → JSON actions
   src/stt.js            Speech-to-text chain (Deepgram → Sarvam)
   src/tts.js            Cartesia voice + in-memory audio cache
   src/ruleParser.js     Offline Hinglish / Devanagari parser

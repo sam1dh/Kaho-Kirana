@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+
+// These tests exercise the Mistral slot, so keep OpenRouter out of the chain.
+delete process.env.OPENROUTER_API_KEY;
 import { createMemoryStore } from '../src/store/memory.js';
 import { makeService } from '../src/service.js';
 
@@ -91,6 +94,7 @@ test('LLM chain: every provider failing → rule parser answers, never an error'
 test('No LLM keys at all: llmInfo is rules and only the parser is used', async () => {
   delete process.env.LLM_API_KEY;
   delete process.env.MISTRAL_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
   const { llmEnabled, llmInfo } = await import('../src/llm.js?no-keys');
   assert.equal(llmEnabled(), false);
   assert.equal(llmInfo(), 'rules');
